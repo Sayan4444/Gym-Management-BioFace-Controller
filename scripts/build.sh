@@ -17,7 +17,7 @@ if [[ ! -f "$RABBITMQ_DLL" ]]; then
 fi
 
 mkdir -p "$BIN"
-rm -f "$BIN/BioFaceBridge.exe" "$BIN/bioface-poc" "$BIN/bioface-poc.exe"
+rm -f "$BIN/BioFaceBridge.exe" "$BIN/BioFaceCommandRunner.exe" "$BIN/bioface-poc" "$BIN/bioface-poc.exe"
 cp "$SDK_ROOT"/*.dll "$BIN"/
 cp "$RABBITMQ_DLL" "$BIN"/
 
@@ -30,19 +30,10 @@ mcs \
   -r:System.Data \
   -r:System.Runtime.Serialization \
   "$ROOT/AppConfig.cs" \
+  "$ROOT/AttendanceListener.cs" \
+  "$ROOT/Commands.cs" \
+  "$ROOT/RabbitMqCommandConsumer.cs" \
   "$ROOT/Program.cs"
 
 echo "Built:"
 echo "  $BIN/BioFacePoc.exe"
-
-mcs \
-  -sdk:4.5 \
-  -platform:x64 \
-  -out:"$BIN/BioFaceCommandRunner.exe" \
-  -r:"$BIN/MantraBioTimeDLL.dll" \
-  -r:System.Data \
-  -r:System.Runtime.Serialization \
-  "$ROOT/AppConfig.cs" \
-  "$ROOT/CommandRunner.cs"
-
-echo "  $BIN/BioFaceCommandRunner.exe"

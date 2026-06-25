@@ -16,7 +16,6 @@ namespace BioFacePoc
 
         public static readonly string AttendanceIP = GetRequired("ATTENDANCE_IP");
         public static readonly string AttendancePort = GetRequired("ATTENDANCE_PORT");
-        public static readonly int CommandWorkerPort = GetInt("COMMAND_WORKER_PORT");
         public static readonly string RabbitConnectionString = GetRequired("RABBITMQ_CONNECTION_STRING");
 
         static Dictionary<string, string> LoadEnvFile()

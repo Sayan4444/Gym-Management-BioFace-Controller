@@ -16,7 +16,6 @@ chmod +x scripts/build.sh
 The script creates:
 
 - `bin/BioFacePoc.exe`
-- `bin/BioFaceCommandRunner.exe`
 - all SDK DLL dependencies copied beside it
 
 ## Usage
@@ -31,14 +30,10 @@ The app starts:
 
 - Attendance SDK listener on `172.26.125.177:8000`
 - RabbitMQ consumer for queue `bioface.commands`
-- Local command worker connection to `127.0.0.1:5055`
 
-Device commands are executed by `BioFaceCommandRunner.exe` in a separate worker process. This keeps the Mantra push listener and TCP CRUD SDK calls isolated from each other.
-
-Start both processes:
+Start the service:
 
 ```bash
-wine ./bin/BioFaceCommandRunner.exe
 wine ./bin/BioFacePoc.exe
 ```
 
@@ -52,7 +47,6 @@ Settings in `.env`:
 - Device port: `5005`
 - SDK device type: `2`
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
-- Command worker port: `5055`
 
 ## RabbitMQ Command Message
 
@@ -83,7 +77,6 @@ Supported commands:
 Copy these files together into the same directory:
 
 - `BioFacePoc.exe`
-- `BioFaceCommandRunner.exe`
 - all DLLs copied into `bin` by `scripts/build.sh`
 
 Then run:

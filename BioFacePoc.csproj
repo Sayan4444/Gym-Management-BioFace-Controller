@@ -23,7 +23,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AppConfig.cs" />
+    <Compile Include="AttendanceListener.cs" />
+    <Compile Include="Commands.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="RabbitMqCommandConsumer.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -2,92 +2,35 @@ using MantraBioTimeDLL;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
-using System.Text;
-using System.Threading;
 
 namespace BioFacePoc
 {
-    class CommandRunner
+    class Commands
     {
-        static readonly int DeviceID = AppConfig.DeviceID;
-        static readonly string DeviceIP = AppConfig.DeviceIP;
-        static readonly int DevicePort = AppConfig.DevicePort;
-        static readonly int DevicePassword = AppConfig.DevicePassword;
-        static readonly int DeviceType = AppConfig.DeviceType;
-        static readonly int WorkerPort = AppConfig.CommandWorkerPort;
+        readonly int deviceId;
+        readonly string deviceIp;
+        readonly int devicePort;
+        readonly int devicePassword;
+        readonly int deviceType;
 
-        static int Main(string[] args)
+        public Commands(int deviceId, string deviceIp, int devicePort, int devicePassword, int deviceType)
         {
-            try
-            {
-                if (args.Length == 0)
-                {
-                    RunWorkerServer();
-                    return 0;
-                }
-
-                string json = Encoding.UTF8.GetString(Convert.FromBase64String(args[0]));
-                DeviceCommand command = ParseJson<DeviceCommand>(json);
-                Console.WriteLine(Execute(command));
-                return 0;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}");
-                return 1;
-            }
+            this.deviceId = deviceId;
+            this.deviceIp = deviceIp;
+            this.devicePort = devicePort;
+            this.devicePassword = devicePassword;
+            this.deviceType = deviceType;
         }
 
-        static void RunWorkerServer()
-        {
-            TcpListener listener = new TcpListener(IPAddress.Loopback, WorkerPort);
-            listener.Start();
-            Console.WriteLine("BioFace command worker listening on 127.0.0.1:" + WorkerPort);
-
-            while (true)
-            {
-                TcpClient client = listener.AcceptTcpClient();
-                ThreadPool.QueueUserWorkItem(delegate { HandleWorkerClient(client); });
-            }
-        }
-
-        static void HandleWorkerClient(TcpClient client)
-        {
-            using (client)
-            {
-                try
-                {
-                    NetworkStream stream = client.GetStream();
-                    StreamReader reader = new StreamReader(stream, Encoding.UTF8);
-                    string encoded = reader.ReadLine();
-                    string json = Encoding.UTF8.GetString(Convert.FromBase64String(encoded ?? ""));
-                    DeviceCommand command = ParseJson<DeviceCommand>(json);
-                    string result = Execute(command) + "\n";
-                    byte[] response = Encoding.UTF8.GetBytes(result);
-                    stream.Write(response, 0, response.Length);
-                }
-                catch (Exception ex)
-                {
-                    string result = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}\n";
-                    byte[] response = Encoding.UTF8.GetBytes(result);
-                    client.GetStream().Write(response, 0, response.Length);
-                }
-            }
-        }
-
-        static string Execute(DeviceCommand command)
+        public string Execute(DeviceCommand command)
         {
             if (command == null || string.IsNullOrEmpty(command.Command))
             {
                 return "{\"ok\":false,\"error\":\"missing_command\"}";
             }
 
-            int connectCode = MantraBioTime.ConnectTCP(DeviceID, DeviceIP, DevicePort, DevicePassword, DeviceType);
+            int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
             if (connectCode != 0)
             {
                 return "{\"ok\":false,\"command\":" + JsonString(command.Command) +
@@ -126,18 +69,18 @@ namespace BioFacePoc
             }
             finally
             {
-                MantraBioTime.DisConnectTCP(DeviceID, DeviceType);
+                MantraBioTime.DisConnectTCP(deviceId, deviceType);
             }
         }
 
-        static List<DemographicsList> GetUser(string userId)
+        List<DemographicsList> GetUser(string userId)
         {
             List<DemographicsList> users = new List<DemographicsList>();
-            MantraBioTime.GetUserInfo(DeviceType, userId ?? "", ref users);
+            MantraBioTime.GetUserInfo(deviceType, userId ?? "", ref users);
             return users;
         }
 
-        static int SaveUser(DeviceCommand command)
+        int SaveUser(DeviceCommand command)
         {
             return SaveUser(
                 command.UserId,
@@ -149,24 +92,24 @@ namespace BioFacePoc
             );
         }
 
-        static int SaveUser(string userId, string name, string password, string card, int privilege, bool enabled)
+        int SaveUser(string userId, string name, string password, string card, int privilege, bool enabled)
         {
-            int code = MantraBioTime.SetUserInfo(DeviceType, userId, name, password, card, privilege.ToString(), enabled);
+            int code = MantraBioTime.SetUserInfo(deviceType, userId, name, password, card, privilege.ToString(), enabled);
             if (code == 0)
             {
                 return code;
             }
 
             DataTable userTable = BuildUserTable(userId, name, password, card, privilege, enabled);
-            return MantraBioTime.SetUserEnrollData(DeviceType, userId, userTable);
+            return MantraBioTime.SetUserEnrollData(deviceType, userId, userTable);
         }
 
-        static int DeleteUser(string userId)
+        int DeleteUser(string userId)
         {
-            return MantraBioTime.DeleteEnrollData(DeviceType, userId ?? "");
+            return MantraBioTime.DeleteEnrollData(deviceType, userId ?? "");
         }
 
-        static DataTable BuildUserTable(string userId, string name, string password, string card, int privilege, bool enabled)
+        DataTable BuildUserTable(string userId, string name, string password, string card, int privilege, bool enabled)
         {
             DataTable table = new DataTable();
             table.Columns.Add("Index", typeof(int));
@@ -183,8 +126,8 @@ namespace BioFacePoc
 
             DataRow row = table.NewRow();
             row["Index"] = 1;
-            row["MachineNo"] = DeviceID;
-            row["DeviceType"] = DeviceType;
+            row["MachineNo"] = deviceId;
+            row["DeviceType"] = deviceType;
             row["UserId"] = userId;
             row["UserName"] = name;
             row["pwd"] = password;
@@ -196,15 +139,6 @@ namespace BioFacePoc
             table.Rows.Add(row);
 
             return table;
-        }
-
-        static T ParseJson<T>(string json)
-        {
-            DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(T));
-            using (MemoryStream stream = new MemoryStream(Encoding.UTF8.GetBytes(json ?? "")))
-            {
-                return (T)serializer.ReadObject(stream);
-            }
         }
 
         static string UsersJson(List<DemographicsList> users)
@@ -221,6 +155,7 @@ namespace BioFacePoc
                           ",\"privilege\":" + user.Privilege +
                           ",\"enabled\":" + Bool(user.IsEnabled) + "}");
             }
+
             return "[" + string.Join(",", items.ToArray()) + "]";
         }
 
@@ -237,12 +172,17 @@ namespace BioFacePoc
         static string JsonString(string value)
         {
             if (value == null) return "null";
-            return "\"" + value
+            return "\"" + JsonEscape(value) + "\"";
+        }
+
+        static string JsonEscape(string value)
+        {
+            return value
                 .Replace("\\", "\\\\")
                 .Replace("\"", "\\\"")
                 .Replace("\r", "\\r")
                 .Replace("\n", "\\n")
-                .Replace("\t", "\\t") + "\"";
+                .Replace("\t", "\\t");
         }
     }
 
