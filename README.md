@@ -45,7 +45,7 @@ wine ./bin/BioFacePoc.exe
 
 The BioFace device must be configured to push attendance to `172.26.125.177:8000`.
 
-Hardcoded settings in `Program.cs`:
+Settings in `.env`:
 
 - HTTP server port: `5000`
 - Server/listener IP: `172.26.125.177`
@@ -53,9 +53,7 @@ Hardcoded settings in `Program.cs`:
 - Device IP: `172.26.125.68`
 - Device port: `5005`
 - SDK device type: `2`
-- RabbitMQ host: `localhost`
-- RabbitMQ port: `5672`
-- RabbitMQ queue: `bioface.commands`
+- RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
 - Command worker port: `5055`
 
 ## HTTP Endpoints

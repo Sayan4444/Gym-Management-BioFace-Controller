@@ -1,20 +1,25 @@
+using MantraBioTimeDLL;
+using System;
+using System.Collections.Generic;
 using System.Data;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Threading;
 
 namespace BioFacePoc
 {
     class CommandRunner
     {
-        const int DeviceID = 1;
-        const string DeviceIP = "172.26.125.68";
-        const int DevicePort = 5005;
-        const int DevicePassword = 0;
-        const int DeviceType = 2;
-        const int WorkerPort = 5055;
+        static readonly int DeviceID = AppConfig.DeviceID;
+        static readonly string DeviceIP = AppConfig.DeviceIP;
+        static readonly int DevicePort = AppConfig.DevicePort;
+        static readonly int DevicePassword = AppConfig.DevicePassword;
+        static readonly int DeviceType = AppConfig.DeviceType;
+        static readonly int WorkerPort = AppConfig.CommandWorkerPort;
 
         static int Main(string[] args)
         {

@@ -15,22 +15,13 @@ namespace BioFacePoc
 {
     class Program
     {
-        const int DeviceID = 1;
-        const string DeviceIP = "172.26.125.68";
-        const int DevicePort = 5005;
-        const int DevicePassword = 0;
-        const int DeviceType = 2;
+        static readonly int DeviceType = AppConfig.DeviceType;
+        static readonly string AttendanceIP = AppConfig.AttendanceIP;
+        static readonly string AttendancePort = AppConfig.AttendancePort;
+        static readonly int WebPort = AppConfig.WebPort;
+        static readonly int CommandWorkerPort = AppConfig.CommandWorkerPort;
 
-        const string AttendanceIP = "172.26.125.177";
-        const string AttendancePort = "8000";
-        const int WebPort = 5000;
-        const int CommandWorkerPort = 5055;
-
-        const string RabbitHost = "localhost";
-        const int RabbitPort = 5672;
-        const string RabbitUser = "guest";
-        const string RabbitPassword = "guest";
-        const string RabbitQueue = "bioface.commands";
+        static readonly RabbitSettings Rabbit = ParseRabbitConnectionString(AppConfig.RabbitConnectionString);
 
         static readonly ManualResetEvent StopSignal = new ManualResetEvent(false);
         static readonly object StateLock = new object();
@@ -52,7 +43,7 @@ namespace BioFacePoc
             Console.WriteLine("BioFace service is ready.");
             Console.WriteLine("HTTP server: http://0.0.0.0:" + WebPort + "/");
             Console.WriteLine("Attendance listener: " + AttendanceIP + ":" + AttendancePort);
-            Console.WriteLine("RabbitMQ queue: " + RabbitQueue + " on " + RabbitHost + ":" + RabbitPort);
+            Console.WriteLine("RabbitMQ queue: " + Rabbit.Queue + " on " + FormatRabbitEndpoint(Rabbit.ConnectionUri));
             Console.WriteLine("Press Ctrl+C to stop.");
 
             StopSignal.WaitOne();
@@ -155,7 +146,7 @@ namespace BioFacePoc
                     ",\"web_port\":" + WebPort +
                     ",\"attendance_listener\":" + JsonString(AttendanceIP + ":" + AttendancePort) +
                     ",\"attendance_started\":" + Bool(AttendanceListenerStarted) +
-                    ",\"rabbit_queue\":" + JsonString(RabbitQueue) +
+                    ",\"rabbit_queue\":" + JsonString(Rabbit.Queue) +
                     ",\"command_worker\":\"127.0.0.1:" + CommandWorkerPort + "\"}");
             }
 
@@ -194,16 +185,13 @@ namespace BioFacePoc
                 try
                 {
                     ConnectionFactory factory = new ConnectionFactory();
-                    factory.HostName = RabbitHost;
-                    factory.Port = RabbitPort;
-                    factory.UserName = RabbitUser;
-                    factory.Password = RabbitPassword;
+                    factory.Uri = Rabbit.ConnectionUri;
                     factory.AutomaticRecoveryEnabled = true;
 
                     using (IConnection connection = factory.CreateConnection())
                     using (IModel channel = connection.CreateModel())
                     {
-                        channel.QueueDeclare(RabbitQueue, true, false, false, null);
+                        channel.QueueDeclare(Rabbit.Queue, true, false, false, null);
                         channel.BasicQos(0, 1, false);
 
                         EventingBasicConsumer consumer = new EventingBasicConsumer(channel);
@@ -227,7 +215,7 @@ namespace BioFacePoc
                             Console.WriteLine("RabbitMQ command result: " + result);
                         };
 
-                        channel.BasicConsume(RabbitQueue, false, consumer);
+                        channel.BasicConsume(Rabbit.Queue, false, consumer);
                         Console.WriteLine("RabbitMQ consumer connected.");
 
                         while (connection.IsOpen && !StopSignal.WaitOne(1000))
@@ -318,6 +306,48 @@ namespace BioFacePoc
         {
             args.Cancel = true;
             StopSignal.Set();
+        }
+
+        static RabbitSettings ParseRabbitConnectionString(string connectionString)
+        {
+            Uri uri = new Uri(connectionString);
+            string queue = GetQueryValue(uri.Query, "queue");
+            if (string.IsNullOrEmpty(queue))
+            {
+                throw new InvalidOperationException("RabbitMQ connection string must include queue=<queue-name>.");
+            }
+
+            RabbitSettings settings = new RabbitSettings();
+            settings.ConnectionUri = new Uri(uri.GetLeftPart(UriPartial.Path));
+            settings.Queue = queue;
+            return settings;
+        }
+
+        static string GetQueryValue(string query, string name)
+        {
+            if (string.IsNullOrEmpty(query)) return null;
+            if (query[0] == '?') query = query.Substring(1);
+
+            string[] pairs = query.Split('&');
+            foreach (string pair in pairs)
+            {
+                int equals = pair.IndexOf('=');
+                string key = equals >= 0 ? pair.Substring(0, equals) : pair;
+                if (!Uri.UnescapeDataString(key.Replace("+", " ")).Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string value = equals >= 0 ? pair.Substring(equals + 1) : "";
+                return Uri.UnescapeDataString(value.Replace("+", " "));
+            }
+
+            return null;
+        }
+
+        static string FormatRabbitEndpoint(Uri uri)
+        {
+            return uri.Port > 0 ? uri.Host + ":" + uri.Port : uri.Host;
         }
 
         static HttpRequest ReadHttpRequest(NetworkStream stream)
@@ -470,6 +500,12 @@ namespace BioFacePoc
         public int StatusCode;
         public string StatusText;
         public string Body;
+    }
+
+    class RabbitSettings
+    {
+        public Uri ConnectionUri;
+        public string Queue;
     }
 
     class AttendanceEvent
