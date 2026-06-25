@@ -29,7 +29,6 @@ wine ./bin/BioFacePoc.exe
 
 The app starts:
 
-- HTTP server on `0.0.0.0:5000`
 - Attendance SDK listener on `172.26.125.177:8000`
 - RabbitMQ consumer for queue `bioface.commands`
 - Local command worker connection to `127.0.0.1:5055`
@@ -47,7 +46,6 @@ The BioFace device must be configured to push attendance to `172.26.125.177:8000
 
 Settings in `.env`:
 
-- HTTP server port: `5000`
 - Server/listener IP: `172.26.125.177`
 - Server/listener port: `8000`
 - Device IP: `172.26.125.68`
@@ -55,22 +53,6 @@ Settings in `.env`:
 - SDK device type: `2`
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
 - Command worker port: `5055`
-
-## HTTP Endpoints
-
-```bash
-curl http://localhost:5000/health
-curl http://localhost:5000/attendance
-curl http://localhost:5000/commands
-```
-
-Manual command dispatch for testing:
-
-```bash
-curl -X POST http://localhost:5000/commands \
-  -H 'Content-Type: application/json' \
-  -d '{"command":"get_user","userId":"1"}'
-```
 
 ## RabbitMQ Command Message
 
