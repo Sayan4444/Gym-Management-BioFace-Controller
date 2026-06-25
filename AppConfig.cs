@@ -17,6 +17,7 @@ namespace BioFacePoc
         public static readonly string AttendanceIP = GetRequired("ATTENDANCE_IP");
         public static readonly string AttendancePort = GetRequired("ATTENDANCE_PORT");
         public static readonly string RabbitConnectionString = GetRequired("RABBITMQ_CONNECTION_STRING");
+        public static readonly int RabbitMaxRetries = GetIntOrDefault("RABBITMQ_MAX_RETRIES", 3);
 
         static Dictionary<string, string> LoadEnvFile()
         {
@@ -79,6 +80,28 @@ namespace BioFacePoc
         static int GetInt(string key)
         {
             string value = GetRequired(key);
+            int parsed;
+            if (!int.TryParse(value, out parsed))
+            {
+                throw new InvalidOperationException("Configuration value must be an integer: " + key);
+            }
+
+            return parsed;
+        }
+
+        static int GetIntOrDefault(string key, int defaultValue)
+        {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (string.IsNullOrEmpty(value) && EnvValues.ContainsKey(key))
+            {
+                value = EnvValues[key];
+            }
+
+            if (string.IsNullOrEmpty(value))
+            {
+                return defaultValue;
+            }
+
             int parsed;
             if (!int.TryParse(value, out parsed))
             {

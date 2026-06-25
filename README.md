@@ -47,6 +47,7 @@ Settings in `.env`:
 - Device port: `5005`
 - SDK device type: `2`
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
+- RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
 
 ## RabbitMQ Command Message
 
@@ -71,6 +72,8 @@ Supported commands:
 - `create_user`
 - `update_user`
 - `delete_user`
+
+Failed commands are retried up to `RABBITMQ_MAX_RETRIES` times. After that, the original message is moved to `bioface.commands.dead`.
 
 ## Windows Deployment
 

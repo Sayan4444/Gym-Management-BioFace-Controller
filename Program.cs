@@ -27,6 +27,7 @@ namespace BioFacePoc
             RabbitMqCommandConsumer rabbitConsumer = new RabbitMqCommandConsumer(
                 commands,
                 rabbit,
+                AppConfig.RabbitMaxRetries,
                 StopSignal
             );
 
