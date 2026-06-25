@@ -11,37 +11,47 @@ namespace BioFacePoc
         {
             Console.CancelKeyPress += OnCancelKeyPress;
 
+            AttendanceListener attendanceListener = null;
             RabbitSettings rabbit = ParseRabbitConnectionString(AppConfig.RabbitConnectionString);
-            AttendanceListener attendanceListener = new AttendanceListener(
-                AppConfig.DeviceType,
-                AppConfig.AttendanceIP,
-                AppConfig.AttendancePort
-            );
-            Commands commands = new Commands(
-                AppConfig.DeviceID,
-                AppConfig.DeviceIP,
-                AppConfig.DevicePort,
-                AppConfig.DevicePassword,
-                AppConfig.DeviceType
-            );
-            RabbitMqCommandConsumer rabbitConsumer = new RabbitMqCommandConsumer(
-                commands,
-                rabbit,
-                AppConfig.RabbitMaxRetries,
-                StopSignal
-            );
+            try
+            {
+                attendanceListener = new AttendanceListener(
+                    AppConfig.DeviceType,
+                    AppConfig.AttendanceIP,
+                    AppConfig.AttendancePort
+                );
+                Commands commands = new Commands(
+                    AppConfig.DeviceID,
+                    AppConfig.DeviceIP,
+                    AppConfig.DevicePort,
+                    AppConfig.DevicePassword,
+                    AppConfig.DeviceType
+                );
+                RabbitMqCommandConsumer rabbitConsumer = new RabbitMqCommandConsumer(
+                    commands,
+                    rabbit,
+                    AppConfig.RabbitMaxRetries,
+                    StopSignal
+                );
 
-            attendanceListener.Start();
-            rabbitConsumer.Start();
+                attendanceListener.Start();
+                rabbitConsumer.Start();
 
-            Console.WriteLine("BioFace service is ready.");
-            Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
-            Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
-            Console.WriteLine("Press Ctrl+C to stop.");
+                Console.WriteLine("BioFace service is ready.");
+                Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
+                Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
+                Console.WriteLine("Press Ctrl+C to stop.");
 
-            StopSignal.WaitOne();
-            attendanceListener.Stop();
-            return 0;
+                StopSignal.WaitOne();
+                return 0;
+            }
+            finally
+            {
+                if (attendanceListener != null)
+                {
+                    attendanceListener.Stop();
+                }
+            }
         }
 
         static void OnCancelKeyPress(object sender, ConsoleCancelEventArgs args)

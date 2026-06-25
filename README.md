@@ -20,28 +20,28 @@ The script creates:
 
 ## Usage
 
-On this Linux development machine, run it through Wine:
+On this Linux development machine, run it through the launcher:
 
 ```bash
-wine ./bin/BioFacePoc.exe
+./scripts/run.sh
 ```
 
 The app starts:
 
-- Attendance SDK listener on `172.26.125.177:8000`
+- Attendance SDK listener on `localhost:8000`
 - RabbitMQ consumer for queue `bioface.commands`
 
 Start the service:
 
 ```bash
-wine ./bin/BioFacePoc.exe
+./scripts/run.sh
 ```
 
-The BioFace device must be configured to push attendance to `172.26.125.177:8000`.
+The BioFace device must be configured to push attendance to `localhost:8000`.
 
 Settings in `.env`:
 
-- Server/listener IP: `172.26.125.177`
+- Server/listener IP: `localhost`
 - Server/listener port: `8000`
 - Device IP: `172.26.125.68`
 - Device port: `5005`
