@@ -11,6 +11,7 @@ cleanup() {
     sleep 2
     kill -TERM "$APP_PID" 2>/dev/null || true
   fi
+  wineserver -k 2>/dev/null || true
 }
 
 cd "$ROOT"

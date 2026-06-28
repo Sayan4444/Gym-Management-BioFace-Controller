@@ -77,7 +77,7 @@ namespace BioFacePoc
                             {
                                 string result = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
                                 DeadLetterMessage(channel, args, result);
-                                Console.WriteLine("RabbitMQ command dead-lettered: " + result);
+                                LogResult("RabbitMQ command dead-lettered:", result);
                                 return;
                             }
 
@@ -94,7 +94,7 @@ namespace BioFacePoc
                             if (CommandSucceeded(commandResult))
                             {
                                 channel.BasicAck(args.DeliveryTag, false);
-                                Console.WriteLine("RabbitMQ command acked: " + commandResult);
+                                LogResult("RabbitMQ command acked:", commandResult);
                             }
                             else
                             {
@@ -131,12 +131,12 @@ namespace BioFacePoc
                 IBasicProperties properties = CreateRetryProperties(channel, args.BasicProperties, retryCount);
                 channel.BasicPublish("", rabbit.Queue, properties, args.Body);
                 channel.BasicAck(args.DeliveryTag, false);
-                Console.WriteLine("RabbitMQ command requeued (" + retryCount + "/" + maxRetries + "): " + result);
+                LogResult("RabbitMQ command requeued (" + retryCount + "/" + maxRetries + "):", result);
                 return;
             }
 
             DeadLetterMessage(channel, args, result);
-            Console.WriteLine("RabbitMQ command dead-lettered after " + maxRetries + " retries: " + result);
+            LogResult("RabbitMQ command dead-lettered after " + maxRetries + " retries:", result);
         }
 
         void DeadLetterMessage(IModel channel, BasicDeliverEventArgs args, string error)
@@ -236,6 +236,72 @@ namespace BioFacePoc
                 .Replace("\r", "\\r")
                 .Replace("\n", "\\n")
                 .Replace("\t", "\\t");
+        }
+
+        static void LogResult(string prefix, string jsonResult)
+        {
+            Console.WriteLine(prefix);
+            Console.WriteLine(PrettyPrintJson(jsonResult));
+            Console.WriteLine("\n============================================================\n");
+        }
+
+        static string PrettyPrintJson(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return json;
+            var sb = new StringBuilder();
+            int indent = 0;
+            bool inQuotes = false;
+            for (int i = 0; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inQuotes)
+                {
+                    sb.Append(ch);
+                    if (ch == '\\' && i + 1 < json.Length)
+                    {
+                        sb.Append(json[++i]);
+                    }
+                    else if (ch == '"')
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    switch (ch)
+                    {
+                        case '"':
+                            inQuotes = true;
+                            sb.Append(ch);
+                            break;
+                        case '{':
+                        case '[':
+                            sb.Append(ch);
+                            sb.AppendLine();
+                            sb.Append(new string(' ', ++indent * 4));
+                            break;
+                        case '}':
+                        case ']':
+                            sb.AppendLine();
+                            sb.Append(new string(' ', --indent * 4));
+                            sb.Append(ch);
+                            break;
+                        case ',':
+                            sb.Append(ch);
+                            sb.AppendLine();
+                            sb.Append(new string(' ', indent * 4));
+                            break;
+                        case ':':
+                            sb.Append(ch);
+                            sb.Append(" ");
+                            break;
+                        default:
+                            if (!char.IsWhiteSpace(ch)) sb.Append(ch);
+                            break;
+                    }
+                }
+            }
+            return sb.ToString();
         }
     }
 

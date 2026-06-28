@@ -23,6 +23,9 @@ namespace BioFacePoc
             this.deviceType = deviceType;
         }
 
+        private static readonly object sdkLock = new object();
+        private bool isConnected = false;
+
         public string Execute(DeviceCommand command)
         {
             if (command == null || string.IsNullOrEmpty(command.Command))
@@ -30,53 +33,73 @@ namespace BioFacePoc
                 return "{\"ok\":false,\"error\":\"missing_command\"}";
             }
 
-            int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
-            if (connectCode != 0)
+            lock (sdkLock)
             {
-                return "{\"ok\":false,\"command\":" + JsonString(command.Command) +
-                       ",\"sdk_code\":" + connectCode +
-                       ",\"sdk_message\":" + JsonString(FormatCode(connectCode)) + "}";
-            }
-
-            try
-            {
-                string normalized = command.Command.Trim().ToLowerInvariant();
-                if (normalized == "get_user")
+                if (!isConnected)
                 {
-                    List<DemographicsList> users = GetUser(command.UserId);
-                    return "{\"ok\":true,\"command\":\"get_user\",\"users\":" + UsersJson(users) + "}";
+                    int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
+                    if (connectCode != 0)
+                    {
+                        return "{\"ok\":false,\"command\":" + JsonString(command.Command) +
+                               ",\"sdk_code\":" + connectCode +
+                               ",\"sdk_message\":" + JsonString(FormatCode(connectCode)) + "}";
+                    }
+                    isConnected = true;
                 }
 
-                if (normalized == "save_user" || normalized == "create_user" || normalized == "update_user")
+                try
                 {
-                    int code = SaveUser(command);
-                    return "{\"ok\":" + Bool(code == 0) +
-                           ",\"command\":\"save_user\"" +
-                           ",\"sdk_code\":" + code +
-                           ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
-                }
+                    string normalized = command.Command.Trim().ToLowerInvariant();
+                    if (normalized == "get_user")
+                    {
+                        List<DemographicsList> users = GetUser(command.UserId);
+                        return "{\"ok\":true,\"command\":\"get_user\",\"users\":" + UsersJson(users) + "}";
+                    }
 
-                if (normalized == "delete_user")
+                    if (normalized == "save_user" || normalized == "create_user" || normalized == "update_user")
+                    {
+                        int code = SaveUser(command);
+                        return "{\"ok\":" + Bool(code == 0) +
+                               ",\"command\":\"save_user\"" +
+                               ",\"sdk_code\":" + code +
+                               ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
+                    }
+
+                    if (normalized == "delete_user")
+                    {
+                        int code = DeleteUser(command.UserId);
+                        return "{\"ok\":" + Bool(code == 0) +
+                               ",\"command\":\"delete_user\"" +
+                               ",\"sdk_code\":" + code +
+                               ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
+                    }
+
+                    return "{\"ok\":false,\"error\":\"unknown_command\",\"command\":" + JsonString(command.Command) + "}";
+                }
+                catch (Exception ex)
                 {
-                    int code = DeleteUser(command.UserId);
-                    return "{\"ok\":" + Bool(code == 0) +
-                           ",\"command\":\"delete_user\"" +
-                           ",\"sdk_code\":" + code +
-                           ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
+                    isConnected = false;
+                    throw ex;
                 }
-
-                return "{\"ok\":false,\"error\":\"unknown_command\",\"command\":" + JsonString(command.Command) + "}";
-            }
-            finally
-            {
-                MantraBioTime.DisConnectTCP(deviceId, deviceType);
+                finally
+                {
+                    // Removed the 1000ms Thread.Sleep here since it might cause issues and isn't needed with a lock.
+                }
             }
         }
 
         List<DemographicsList> GetUser(string userId)
         {
             List<DemographicsList> users = new List<DemographicsList>();
-            MantraBioTime.GetUserInfo(deviceType, userId ?? "", ref users);
+            if (string.IsNullOrEmpty(userId))
+            {
+                List<BiometricsList> biometrics = new List<BiometricsList>();
+                MantraBioTime.GetAllUserEnrollData(deviceType, ref users, ref biometrics);
+            }
+            else
+            {
+                MantraBioTime.GetUserInfo(deviceType, userId, ref users);
+            }
             return users;
         }
 
