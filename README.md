@@ -30,6 +30,14 @@ The app starts:
 
 - Attendance SDK listener on `localhost:8000`
 - RabbitMQ consumer for queue `bioface.commands`
+- RabbitMQ publisher for queue `bioface.attendance`
+
+The command consumer and attendance publisher share one RabbitMQ TCP
+connection and use separate AMQP channels.
+
+Command retries and dead-letter messages use a dedicated publisher-confirm
+channel. The original command is acknowledged only after RabbitMQ confirms
+the replacement message.
 
 Start the service:
 
@@ -48,6 +56,25 @@ Settings in `.env`:
 - SDK device type: `2`
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
 - RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
+- Attendance event queue: `RABBITMQ_ATTENDANCE_QUEUE=bioface.attendance`
+
+## Attendance Event Message
+
+Device pushes are published as persistent messages. GoPoc waits for a broker
+confirmation before acknowledging the SDK callback.
+
+```json
+{
+  "eventId": "deterministic-sha256-id",
+  "machineNo": "1",
+  "deviceType": 2,
+  "userId": "1001",
+  "verifyType": "face",
+  "verifyMode": "0",
+  "attendanceTime": "2026-07-11 09:30:00",
+  "serialNo": "device-serial"
+}
+```
 
 ## RabbitMQ Command Message
 

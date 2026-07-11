@@ -2,6 +2,7 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -13,11 +14,11 @@ namespace BioFacePoc
     class RabbitMqCommandConsumer
     {
         readonly Commands commands;
-        readonly RabbitSettings rabbit;
+        readonly RabbitMqConnection rabbit;
         readonly int maxRetries;
         readonly ManualResetEvent stopSignal;
 
-        public RabbitMqCommandConsumer(Commands commands, RabbitSettings rabbit, int maxRetries, ManualResetEvent stopSignal)
+        public RabbitMqCommandConsumer(Commands commands, RabbitMqConnection rabbit, int maxRetries, ManualResetEvent stopSignal)
         {
             this.commands = commands;
             this.rabbit = rabbit;
@@ -27,17 +28,17 @@ namespace BioFacePoc
 
         public string Queue
         {
-            get { return rabbit.Queue; }
+            get { return rabbit.CommandQueue; }
         }
 
         public string Endpoint
         {
-            get { return FormatRabbitEndpoint(rabbit.ConnectionUri); }
+            get { return rabbit.Endpoint; }
         }
 
         string DeadLetterQueue
         {
-            get { return rabbit.Queue + ".dead"; }
+            get { return rabbit.CommandQueue + ".dead"; }
         }
 
         public void Start()
@@ -53,60 +54,59 @@ namespace BioFacePoc
             {
                 try
                 {
-                    ConnectionFactory factory = new ConnectionFactory();
-                    factory.Uri = rabbit.ConnectionUri;
-                    factory.AutomaticRecoveryEnabled = true;
-
-                    using (IConnection connection = factory.CreateConnection())
-                    using (IModel channel = connection.CreateModel())
+                    using (IModel channel = rabbit.CreateChannel())
+                    using (IModel publishChannel = rabbit.CreateChannel())
+                    using (BlockingCollection<BasicDeliverEventArgs> deliveries = new BlockingCollection<BasicDeliverEventArgs>())
                     {
-                        channel.QueueDeclare(rabbit.Queue, true, false, false, null);
+                        channel.QueueDeclare(rabbit.CommandQueue, true, false, false, null);
                         channel.QueueDeclare(DeadLetterQueue, true, false, false, null);
                         channel.BasicQos(0, 1, false);
+                        publishChannel.ConfirmSelect();
 
                         EventingBasicConsumer consumer = new EventingBasicConsumer(channel);
                         consumer.Received += delegate(object sender, BasicDeliverEventArgs args)
                         {
-                            DeviceCommand command;
+                            // Return from RabbitMQ's dispatch callback immediately.
+                            // Waiting for publisher confirms from inside this callback
+                            // can block connection dispatch in older client runtimes.
                             try
                             {
-                                string body = Encoding.UTF8.GetString(args.Body);
-                                command = ParseJson<DeviceCommand>(body);
+                                deliveries.Add(args);
                             }
-                            catch (Exception ex)
+                            catch (InvalidOperationException)
                             {
-                                string result = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
-                                DeadLetterMessage(channel, args, result);
-                                LogResult("RabbitMQ command dead-lettered:", result);
-                                return;
-                            }
-
-                            string commandResult;
-                            try
-                            {
-                                commandResult = commands.Execute(command);
-                            }
-                            catch (Exception ex)
-                            {
-                                commandResult = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
-                            }
-
-                            if (CommandSucceeded(commandResult))
-                            {
-                                channel.BasicAck(args.DeliveryTag, false);
-                                LogResult("RabbitMQ command acked:", commandResult);
-                            }
-                            else
-                            {
-                                RetryOrDeadLetter(channel, args, commandResult);
+                                // The consumer loop is shutting down.
                             }
                         };
 
-                        channel.BasicConsume(rabbit.Queue, false, consumer);
+                        channel.BasicConsume(rabbit.CommandQueue, false, consumer);
                         Console.WriteLine("RabbitMQ consumer connected.");
 
-                        while (connection.IsOpen && !stopSignal.WaitOne(1000))
+                        while (rabbit.IsOpen && channel.IsOpen && publishChannel.IsOpen && !stopSignal.WaitOne(0))
                         {
+                            BasicDeliverEventArgs args;
+                            if (!deliveries.TryTake(out args, 1000)) continue;
+
+                            try
+                            {
+                                HandleDelivery(channel, publishChannel, args);
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine("RabbitMQ command settlement failed: " + ex.Message);
+                                try
+                                {
+                                    channel.BasicNack(args.DeliveryTag, false, true);
+                                }
+                                catch (Exception nackException)
+                                {
+                                    Console.WriteLine("RabbitMQ command requeue failed: " + nackException.Message);
+                                }
+                                // Recreate both channels after a settlement failure.
+                                // This also rate-limits a persistently failing message
+                                // via the outer loop's reconnect delay.
+                                throw;
+                            }
                         }
                     }
                 }
@@ -118,43 +118,87 @@ namespace BioFacePoc
             }
         }
 
-        static string FormatRabbitEndpoint(Uri uri)
+        void HandleDelivery(IModel consumerChannel, IModel publishChannel, BasicDeliverEventArgs args)
         {
-            return uri.Port > 0 ? uri.Host + ":" + uri.Port : uri.Host;
+            DeviceCommand command;
+            try
+            {
+                string body = Encoding.UTF8.GetString(args.Body);
+                command = ParseJson<DeviceCommand>(body);
+            }
+            catch (Exception ex)
+            {
+                string result = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
+                DeadLetterMessage(consumerChannel, publishChannel, args, result);
+                LogResult("RabbitMQ command dead-lettered:", result);
+                return;
+            }
+
+            string commandResult;
+            try
+            {
+                commandResult = commands.Execute(command);
+            }
+            catch (Exception ex)
+            {
+                commandResult = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
+            }
+
+            if (CommandSucceeded(commandResult))
+            {
+                consumerChannel.BasicAck(args.DeliveryTag, false);
+                LogResult("RabbitMQ command acked:", commandResult);
+            }
+            else
+            {
+                RetryOrDeadLetter(consumerChannel, publishChannel, args, commandResult);
+            }
         }
 
-        void RetryOrDeadLetter(IModel channel, BasicDeliverEventArgs args, string result)
+        void RetryOrDeadLetter(IModel consumerChannel, IModel publishChannel, BasicDeliverEventArgs args, string result)
         {
             int retryCount = GetRetryCount(args.BasicProperties) + 1;
             if (retryCount <= maxRetries)
             {
-                IBasicProperties properties = CreateRetryProperties(channel, args.BasicProperties, retryCount);
-                channel.BasicPublish("", rabbit.Queue, properties, args.Body);
-                channel.BasicAck(args.DeliveryTag, false);
+                IBasicProperties properties = CreateRetryProperties(publishChannel, args.BasicProperties, retryCount);
+                PublishConfirmed(publishChannel, rabbit.CommandQueue, properties, args.Body);
+                consumerChannel.BasicAck(args.DeliveryTag, false);
                 LogResult("RabbitMQ command requeued (" + retryCount + "/" + maxRetries + "):", result);
                 return;
             }
 
-            DeadLetterMessage(channel, args, result);
+            DeadLetterMessage(consumerChannel, publishChannel, args, result);
             LogResult("RabbitMQ command dead-lettered after " + maxRetries + " retries:", result);
         }
 
-        void DeadLetterMessage(IModel channel, BasicDeliverEventArgs args, string error)
+        void DeadLetterMessage(IModel consumerChannel, IModel publishChannel, BasicDeliverEventArgs args, string error)
         {
-            IBasicProperties properties = CreateRetryProperties(channel, args.BasicProperties, GetRetryCount(args.BasicProperties));
+            IBasicProperties properties = CreateRetryProperties(publishChannel, args.BasicProperties, GetRetryCount(args.BasicProperties));
             properties.Headers["x-dead-letter-reason"] = error;
-            properties.Headers["x-original-queue"] = rabbit.Queue;
-            channel.BasicPublish("", DeadLetterQueue, properties, args.Body);
-            channel.BasicAck(args.DeliveryTag, false);
+            properties.Headers["x-original-queue"] = rabbit.CommandQueue;
+            PublishConfirmed(publishChannel, DeadLetterQueue, properties, args.Body);
+            consumerChannel.BasicAck(args.DeliveryTag, false);
+        }
+
+        static void PublishConfirmed(IModel channel, string queue, IBasicProperties properties, byte[] body)
+        {
+            channel.BasicPublish("", queue, true, properties, body);
+            channel.WaitForConfirmsOrDie(TimeSpan.FromSeconds(5));
         }
 
         static IBasicProperties CreateRetryProperties(IModel channel, IBasicProperties source, int retryCount)
         {
             IBasicProperties properties = channel.CreateBasicProperties();
             properties.Persistent = true;
-            properties.ContentType = source != null ? source.ContentType : null;
-            properties.CorrelationId = source != null ? source.CorrelationId : null;
-            properties.ReplyTo = source != null ? source.ReplyTo : null;
+            // RabbitMQ.Client 5.2 marks a property as present even when null is
+            // assigned. Serializing that property then throws, so only copy
+            // values that are actually present.
+            if (source != null)
+            {
+                if (!string.IsNullOrEmpty(source.ContentType)) properties.ContentType = source.ContentType;
+                if (!string.IsNullOrEmpty(source.CorrelationId)) properties.CorrelationId = source.CorrelationId;
+                if (!string.IsNullOrEmpty(source.ReplyTo)) properties.ReplyTo = source.ReplyTo;
+            }
             properties.Headers = CopyHeaders(source);
             properties.Headers["x-retry-count"] = retryCount;
             return properties;

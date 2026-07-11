@@ -38,8 +38,10 @@ mcs \
   -r:System.Data \
   -r:System.Runtime.Serialization \
   "$ROOT/AppConfig.cs" \
+  "$ROOT/AttendancePublisher.cs" \
   "$ROOT/AttendanceListener.cs" \
   "$ROOT/Commands.cs" \
+  "$ROOT/RabbitMqConnection.cs" \
   "$ROOT/RabbitMqCommandConsumer.cs" \
   "$ROOT/Program.cs"
 

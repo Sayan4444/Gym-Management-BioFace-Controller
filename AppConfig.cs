@@ -17,6 +17,7 @@ namespace BioFacePoc
         public static readonly string AttendanceIP = GetRequired("ATTENDANCE_IP");
         public static readonly string AttendancePort = GetRequired("ATTENDANCE_PORT");
         public static readonly string RabbitConnectionString = GetRequired("RABBITMQ_CONNECTION_STRING");
+        public static readonly string RabbitAttendanceQueue = GetStringOrDefault("RABBITMQ_ATTENDANCE_QUEUE", "bioface.attendance");
         public static readonly int RabbitMaxRetries = GetIntOrDefault("RABBITMQ_MAX_RETRIES", 3);
 
         static Dictionary<string, string> LoadEnvFile()
@@ -109,6 +110,16 @@ namespace BioFacePoc
             }
 
             return parsed;
+        }
+
+        static string GetStringOrDefault(string key, string defaultValue)
+        {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (string.IsNullOrEmpty(value) && EnvValues.ContainsKey(key))
+            {
+                value = EnvValues[key];
+            }
+            return string.IsNullOrEmpty(value) ? defaultValue : value;
         }
 
         static string Unquote(string value)

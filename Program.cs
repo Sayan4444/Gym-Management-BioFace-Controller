@@ -12,13 +12,22 @@ namespace BioFacePoc
             Console.CancelKeyPress += OnCancelKeyPress;
 
             AttendanceListener attendanceListener = null;
+            AttendancePublisher attendancePublisher = null;
+            RabbitMqConnection rabbitConnection = null;
             RabbitSettings rabbit = ParseRabbitConnectionString(AppConfig.RabbitConnectionString);
             try
             {
+                rabbitConnection = new RabbitMqConnection(rabbit);
+                // Establish the broker connection before reporting that the
+                // service is ready. Runtime recovery is still handled by the
+                // shared connection and the consumer loop.
+                rabbitConnection.Open();
+                attendancePublisher = new AttendancePublisher(rabbitConnection, AppConfig.RabbitAttendanceQueue);
                 attendanceListener = new AttendanceListener(
                     AppConfig.DeviceType,
                     AppConfig.AttendanceIP,
-                    AppConfig.AttendancePort
+                    AppConfig.AttendancePort,
+                    attendancePublisher
                 );
                 Commands commands = new Commands(
                     AppConfig.DeviceID,
@@ -29,7 +38,7 @@ namespace BioFacePoc
                 );
                 RabbitMqCommandConsumer rabbitConsumer = new RabbitMqCommandConsumer(
                     commands,
-                    rabbit,
+                    rabbitConnection,
                     AppConfig.RabbitMaxRetries,
                     StopSignal
                 );
@@ -40,16 +49,30 @@ namespace BioFacePoc
                 Console.WriteLine("BioFace service is ready.");
                 Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
                 Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
+                Console.WriteLine("RabbitMQ attendance queue: " + attendancePublisher.Queue + " (shared connection)");
                 Console.WriteLine("Press Ctrl+C to stop.");
 
                 StopSignal.WaitOne();
                 return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("BioFace service failed to start: " + ex.Message);
+                return 1;
             }
             finally
             {
                 if (attendanceListener != null)
                 {
                     attendanceListener.Stop();
+                }
+                if (attendancePublisher != null)
+                {
+                    attendancePublisher.Dispose();
+                }
+                if (rabbitConnection != null)
+                {
+                    rabbitConnection.Dispose();
                 }
             }
         }
