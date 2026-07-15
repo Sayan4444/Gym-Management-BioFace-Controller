@@ -8,6 +8,10 @@ namespace BioFacePoc
 {
     class Commands
     {
+        const int DeviceUserIdMin = 1;
+        const int DeviceUserIdMax = 5000;
+        const int DeviceNameMaxLength = 24;
+
         readonly int deviceId;
         readonly string deviceIp;
         readonly int devicePort;
@@ -33,6 +37,20 @@ namespace BioFacePoc
                 return "{\"ok\":false,\"error\":\"missing_command\"}";
             }
 
+            string normalized = command.Command.Trim().ToLowerInvariant();
+            string normalizedUserId;
+            if (normalized == "get_user" && string.IsNullOrWhiteSpace(command.UserId))
+            {
+                normalizedUserId = "";
+            }
+            else if (!TryNormalizeUserId(command.UserId, out normalizedUserId))
+            {
+                return "{\"ok\":false,\"error\":\"invalid_user_id\",\"message\":" +
+                       JsonString("userId must be an integer between " + DeviceUserIdMin + " and " + DeviceUserIdMax) + "}";
+            }
+            command.UserId = normalizedUserId;
+            command.Name = NormalizeDeviceName(command.Name ?? "");
+
             lock (sdkLock)
             {
                 if (!isConnected)
@@ -49,7 +67,6 @@ namespace BioFacePoc
 
                 try
                 {
-                    string normalized = command.Command.Trim().ToLowerInvariant();
                     if (normalized == "get_user")
                     {
                         List<DemographicsList> users = GetUser(command.UserId);
@@ -130,6 +147,26 @@ namespace BioFacePoc
         int DeleteUser(string userId)
         {
             return MantraBioTime.DeleteEnrollData(deviceType, userId ?? "");
+        }
+
+        static bool TryNormalizeUserId(string value, out string normalized)
+        {
+            int parsed;
+            if (!int.TryParse((value ?? "").Trim(), out parsed) ||
+                parsed < DeviceUserIdMin || parsed > DeviceUserIdMax)
+            {
+                normalized = null;
+                return false;
+            }
+            normalized = parsed.ToString();
+            return true;
+        }
+
+        static string NormalizeDeviceName(string value)
+        {
+            return value.Length <= DeviceNameMaxLength
+                ? value
+                : value.Substring(0, DeviceNameMaxLength);
         }
 
         DataTable BuildUserTable(string userId, string name, string password, string card, int privilege, bool enabled)

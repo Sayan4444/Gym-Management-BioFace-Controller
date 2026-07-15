@@ -100,6 +100,10 @@ Supported commands:
 - `update_user`
 - `delete_user`
 
+Device user IDs must be integers from `1` through `5000`. User names are
+limited to 24 characters and are truncated by both the backend and bridge
+before they are sent to the device.
+
 Failed commands are retried up to `RABBITMQ_MAX_RETRIES` times. After that, the original message is moved to `bioface.commands.dead`.
 
 ## Windows Deployment
