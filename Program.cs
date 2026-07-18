@@ -14,7 +14,9 @@ namespace BioFacePoc
             AttendanceListener attendanceListener = null;
             AttendancePublisher attendancePublisher = null;
             RabbitMqConnection rabbitConnection = null;
-            RabbitSettings rabbit = ParseRabbitConnectionString(AppConfig.RabbitConnectionString);
+            RabbitSettings rabbit = new RabbitSettings();
+            rabbit.ConnectionUri = new Uri(AppConfig.RabbitConnectionString);
+            rabbit.Queue = AppConfig.RabbitCommandQueue;
             try
             {
                 rabbitConnection = new RabbitMqConnection(rabbit);
@@ -83,41 +85,5 @@ namespace BioFacePoc
             StopSignal.Set();
         }
 
-        static RabbitSettings ParseRabbitConnectionString(string connectionString)
-        {
-            Uri uri = new Uri(connectionString);
-            string queue = GetQueryValue(uri.Query, "queue");
-            if (string.IsNullOrEmpty(queue))
-            {
-                throw new InvalidOperationException("RabbitMQ connection string must include queue=<queue-name>.");
-            }
-
-            RabbitSettings settings = new RabbitSettings();
-            settings.ConnectionUri = new Uri(uri.GetLeftPart(UriPartial.Path));
-            settings.Queue = queue;
-            return settings;
-        }
-
-        static string GetQueryValue(string query, string name)
-        {
-            if (string.IsNullOrEmpty(query)) return null;
-            if (query[0] == '?') query = query.Substring(1);
-
-            string[] pairs = query.Split('&');
-            foreach (string pair in pairs)
-            {
-                int equals = pair.IndexOf('=');
-                string key = equals >= 0 ? pair.Substring(0, equals) : pair;
-                if (!Uri.UnescapeDataString(key.Replace("+", " ")).Equals(name, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                string value = equals >= 0 ? pair.Substring(equals + 1) : "";
-                return Uri.UnescapeDataString(value.Replace("+", " "));
-            }
-
-            return null;
-        }
     }
 }

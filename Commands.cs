@@ -2,6 +2,7 @@ using MantraBioTimeDLL;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Runtime.Serialization;
 
 namespace BioFacePoc
@@ -51,6 +52,16 @@ namespace BioFacePoc
             command.UserId = normalizedUserId;
             command.Name = NormalizeDeviceName(command.Name ?? "");
 
+            if (normalized == "save_user" || normalized == "create_user" || normalized == "update_user")
+            {
+                string validityError;
+                if (!TryNormalizeValidity(command, out validityError))
+                {
+                    return "{\"ok\":false,\"error\":\"invalid_validity_window\",\"message\":" +
+                           JsonString(validityError) + "}";
+                }
+            }
+
             lock (sdkLock)
             {
                 if (!isConnected)
@@ -79,6 +90,9 @@ namespace BioFacePoc
                         return "{\"ok\":" + Bool(code == 0) +
                                ",\"command\":\"save_user\"" +
                                ",\"sdk_code\":" + code +
+                               ",\"validity_applied\":" + Bool(!string.IsNullOrEmpty(command.ValidFrom)) +
+                               ",\"valid_from\":" + JsonString(command.ValidFrom) +
+                               ",\"valid_to\":" + JsonString(command.ValidTo) +
                                ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
                     }
 
@@ -122,13 +136,28 @@ namespace BioFacePoc
 
         int SaveUser(DeviceCommand command)
         {
-            return SaveUser(
+            int code = SaveUser(
                 command.UserId,
                 command.Name ?? "",
                 command.Password ?? "",
                 command.Card ?? "",
                 command.Privilege,
                 command.Enabled
+            );
+            if (code != 0 || string.IsNullOrEmpty(command.ValidFrom))
+            {
+                return code;
+            }
+
+            // The SDK manual defines this as the device-native access period.
+            // Keeping the demographic and biometric templates enrolled while
+            // changing only this window lets the terminal reject expired users
+            // without a backend job having to delete or disable them.
+            return MantraBioTime.SetUserValidDate(
+                deviceType,
+                command.UserId,
+                command.ValidFrom,
+                command.ValidTo
             );
         }
 
@@ -167,6 +196,41 @@ namespace BioFacePoc
             return value.Length <= DeviceNameMaxLength
                 ? value
                 : value.Substring(0, DeviceNameMaxLength);
+        }
+
+        static bool TryNormalizeValidity(DeviceCommand command, out string error)
+        {
+            bool hasFrom = !string.IsNullOrWhiteSpace(command.ValidFrom);
+            bool hasTo = !string.IsNullOrWhiteSpace(command.ValidTo);
+            if (!hasFrom && !hasTo)
+            {
+                error = null;
+                return true;
+            }
+            if (!hasFrom || !hasTo)
+            {
+                error = "validFrom and validTo must be supplied together in yyyy-MM-dd format";
+                return false;
+            }
+
+            DateTime from;
+            DateTime to;
+            if (!DateTime.TryParseExact(command.ValidFrom.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out from) ||
+                !DateTime.TryParseExact(command.ValidTo.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out to))
+            {
+                error = "validFrom and validTo must use yyyy-MM-dd format";
+                return false;
+            }
+            if (from > to)
+            {
+                error = "validFrom cannot be later than validTo";
+                return false;
+            }
+
+            command.ValidFrom = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            command.ValidTo = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            error = null;
+            return true;
         }
 
         DataTable BuildUserTable(string userId, string name, string password, string card, int privilege, bool enabled)
@@ -269,5 +333,11 @@ namespace BioFacePoc
 
         [DataMember(Name = "enabled")]
         public bool Enabled = true;
+
+        [DataMember(Name = "validFrom", EmitDefaultValue = false)]
+        public string ValidFrom;
+
+        [DataMember(Name = "validTo", EmitDefaultValue = false)]
+        public string ValidTo;
     }
 }

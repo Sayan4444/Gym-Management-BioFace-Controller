@@ -54,7 +54,8 @@ Settings in `.env`:
 - Device IP: `172.26.125.68`
 - Device port: `5005`
 - SDK device type: `2`
-- RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F?queue=bioface.commands`
+- RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F`
+- Command queue: `RABBITMQ_COMMAND_QUEUE=bioface.commands`
 - RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
 - Attendance event queue: `RABBITMQ_ATTENDANCE_QUEUE=bioface.attendance`
 
@@ -88,9 +89,17 @@ Publish JSON to queue `bioface.commands`:
   "password": "123456",
   "card": "",
   "privilege": 0,
-  "enabled": true
+  "enabled": true,
+  "validFrom": "2026-07-16",
+  "validTo": "2026-10-16"
 }
 ```
+
+`validFrom` and `validTo` are optional for backwards compatibility, but must
+be supplied together in the SDK's `yyyy-MM-dd` format. When present, the
+bridge saves the demographic record first and then calls
+`SetUserValidDate`, allowing the terminal itself to reject access outside the
+membership period while retaining the user's biometric templates.
 
 Supported commands:
 
