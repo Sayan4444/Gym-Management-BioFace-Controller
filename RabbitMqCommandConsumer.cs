@@ -36,6 +36,11 @@ namespace BioFacePoc
             get { return rabbit.Endpoint; }
         }
 
+        public string ResultQueue
+        {
+            get { return rabbit.CommandResultQueue; }
+        }
+
         string DeadLetterQueue
         {
             get { return rabbit.CommandQueue + ".dead"; }
@@ -60,6 +65,7 @@ namespace BioFacePoc
                     {
                         channel.QueueDeclare(rabbit.CommandQueue, true, false, false, null);
                         channel.QueueDeclare(DeadLetterQueue, true, false, false, null);
+                        publishChannel.QueueDeclare(rabbit.CommandResultQueue, true, false, false, null);
                         channel.BasicQos(0, 1, false);
                         publishChannel.ConfirmSelect();
 
@@ -146,6 +152,7 @@ namespace BioFacePoc
 
             if (CommandSucceeded(commandResult))
             {
+                PublishEnrollmentResult(publishChannel, command, commandResult);
                 consumerChannel.BasicAck(args.DeliveryTag, false);
                 LogResult("RabbitMQ command acked:", commandResult);
             }
@@ -184,6 +191,22 @@ namespace BioFacePoc
         {
             channel.BasicPublish("", queue, true, properties, body);
             channel.WaitForConfirmsOrDie(TimeSpan.FromSeconds(5));
+        }
+
+        void PublishEnrollmentResult(IModel channel, DeviceCommand command, string result)
+        {
+            if (command == null ||
+                !string.Equals(command.Command, "create_user", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(command.ApplicationUserId))
+            {
+                return;
+            }
+
+            IBasicProperties properties = channel.CreateBasicProperties();
+            properties.Persistent = true;
+            properties.ContentType = "application/json";
+            properties.MessageId = "create_user:" + command.ApplicationUserId;
+            PublishConfirmed(channel, rabbit.CommandResultQueue, properties, Encoding.UTF8.GetBytes(result));
         }
 
         static IBasicProperties CreateRetryProperties(IModel channel, IBasicProperties source, int retryCount)
@@ -353,6 +376,7 @@ namespace BioFacePoc
     {
         public Uri ConnectionUri;
         public string Queue;
+        public string ResultQueue;
     }
 
     [DataContract]

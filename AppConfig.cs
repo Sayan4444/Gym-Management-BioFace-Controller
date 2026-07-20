@@ -19,6 +19,7 @@ namespace BioFacePoc
         public static readonly string RabbitConnectionString = GetRequired("RABBITMQ_CONNECTION_STRING");
         public static readonly string RabbitAttendanceQueue = GetStringOrDefault("RABBITMQ_ATTENDANCE_QUEUE", "bioface.attendance");
         public static readonly string RabbitCommandQueue = GetStringOrDefault("RABBITMQ_COMMAND_QUEUE", "bioface.commands");
+        public static readonly string RabbitCommandResultQueue = GetStringOrDefault("RABBITMQ_COMMAND_RESULT_QUEUE", "bioface.command-results");
         public static readonly int RabbitMaxRetries = GetIntOrDefault("RABBITMQ_MAX_RETRIES", 3);
 
         static Dictionary<string, string> LoadEnvFile()

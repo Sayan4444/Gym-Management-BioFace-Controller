@@ -21,6 +21,11 @@ namespace BioFacePoc
             get { return settings.Queue; }
         }
 
+        public string CommandResultQueue
+        {
+            get { return settings.ResultQueue; }
+        }
+
         public string Endpoint
         {
             get

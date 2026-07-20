@@ -17,6 +17,7 @@ namespace BioFacePoc
             RabbitSettings rabbit = new RabbitSettings();
             rabbit.ConnectionUri = new Uri(AppConfig.RabbitConnectionString);
             rabbit.Queue = AppConfig.RabbitCommandQueue;
+            rabbit.ResultQueue = AppConfig.RabbitCommandResultQueue;
             try
             {
                 rabbitConnection = new RabbitMqConnection(rabbit);
@@ -51,6 +52,7 @@ namespace BioFacePoc
                 Console.WriteLine("BioFace service is ready.");
                 Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
                 Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
+                Console.WriteLine("RabbitMQ command result queue: " + rabbitConsumer.ResultQueue);
                 Console.WriteLine("RabbitMQ attendance queue: " + attendancePublisher.Queue + " (shared connection)");
                 Console.WriteLine("Press Ctrl+C to stop.");
 

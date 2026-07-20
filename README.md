@@ -31,6 +31,7 @@ The app starts:
 - Attendance SDK listener on `localhost:8000`
 - RabbitMQ consumer for queue `bioface.commands`
 - RabbitMQ publisher for queue `bioface.attendance`
+- RabbitMQ publisher for confirmed device results on `bioface.command-results`
 
 The command consumer and attendance publisher share one RabbitMQ TCP
 connection and use separate AMQP channels.
@@ -58,6 +59,7 @@ Settings in `.env`:
 - Command queue: `RABBITMQ_COMMAND_QUEUE=bioface.commands`
 - RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
 - Attendance event queue: `RABBITMQ_ATTENDANCE_QUEUE=bioface.attendance`
+- Confirmed command result queue: `RABBITMQ_COMMAND_RESULT_QUEUE=bioface.command-results`
 
 ## Attendance Event Message
 
@@ -114,6 +116,15 @@ limited to 24 characters and are truncated by both the backend and bridge
 before they are sent to the device.
 
 Failed commands are retried up to `RABBITMQ_MAX_RETRIES` times. After that, the original message is moved to `bioface.commands.dead`.
+
+For `create_user`, the bridge reads the saved user back from the terminal before
+acknowledging the command. A successful, persistent result is then published to
+`bioface.command-results`; the backend consumes it and stores the confirmed
+device user ID in `users.biometric_id`.
+
+The backend allocates and sends `userId`; the bridge never chooses biometric
+IDs. `applicationUserId` is returned unchanged so the backend can associate the
+confirmed device read-back with the correct application user.
 
 ## Windows Deployment
 

@@ -87,13 +87,41 @@ namespace BioFacePoc
                     if (normalized == "save_user" || normalized == "create_user" || normalized == "update_user")
                     {
                         int code = SaveUser(command);
-                        return "{\"ok\":" + Bool(code == 0) +
-                               ",\"command\":\"save_user\"" +
-                               ",\"sdk_code\":" + code +
+                        if (code != 0)
+                        {
+                            return "{\"ok\":false" +
+                                   ",\"command\":" + JsonString(normalized) +
+                                   ",\"applicationUserId\":" + JsonString(command.ApplicationUserId) +
+                                   ",\"userId\":" + JsonString(command.UserId) +
+                                   ",\"sdk_code\":" + code +
+                                   ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
+                        }
+
+                        // Do not report provisioning as successful until the
+                        // user can be read back from the physical terminal.
+                        List<DemographicsList> users = GetUser(command.UserId);
+                        string confirmedUserId = FindUserId(users, command.UserId);
+                        if (confirmedUserId == null)
+                        {
+                            return "{\"ok\":false" +
+                                   ",\"command\":" + JsonString(normalized) +
+                                   ",\"applicationUserId\":" + JsonString(command.ApplicationUserId) +
+                                   ",\"userId\":" + JsonString(command.UserId) +
+                                   ",\"error\":\"device_user_not_found_after_save\"" +
+                                   ",\"sdk_code\":0" +
+                                   ",\"sdk_message\":" + JsonString("Save succeeded but the user could not be read back from the device") + "}";
+                        }
+
+                        return "{\"ok\":true" +
+                               ",\"command\":" + JsonString(normalized) +
+                               ",\"applicationUserId\":" + JsonString(command.ApplicationUserId) +
+                               ",\"userId\":" + JsonString(confirmedUserId) +
+                               ",\"users\":" + UsersJson(users) +
+                               ",\"sdk_code\":0" +
                                ",\"validity_applied\":" + Bool(!string.IsNullOrEmpty(command.ValidFrom)) +
                                ",\"valid_from\":" + JsonString(command.ValidFrom) +
                                ",\"valid_to\":" + JsonString(command.ValidTo) +
-                               ",\"sdk_message\":" + JsonString(FormatCode(code)) + "}";
+                               ",\"sdk_message\":" + JsonString(FormatCode(0)) + "}";
                     }
 
                     if (normalized == "delete_user")
@@ -283,6 +311,19 @@ namespace BioFacePoc
             return "[" + string.Join(",", items.ToArray()) + "]";
         }
 
+        static string FindUserId(List<DemographicsList> users, string expectedUserId)
+        {
+            foreach (DemographicsList user in users)
+            {
+                string normalized;
+                if (TryNormalizeUserId(user.UserId, out normalized) && normalized == expectedUserId)
+                {
+                    return normalized;
+                }
+            }
+            return null;
+        }
+
         static string FormatCode(int code)
         {
             return code + " (" + MantraBioTimeException.MsgCode(code) + ")";
@@ -315,6 +356,9 @@ namespace BioFacePoc
     {
         [DataMember(Name = "command")]
         public string Command;
+
+        [DataMember(Name = "applicationUserId", EmitDefaultValue = false)]
+        public string ApplicationUserId;
 
         [DataMember(Name = "userId")]
         public string UserId;
