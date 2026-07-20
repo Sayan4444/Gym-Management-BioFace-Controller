@@ -30,7 +30,7 @@ fi
 "$ROOT/scripts/build.sh"
 trap cleanup INT TERM EXIT
 
-wine ./bin/BioFacePoc.exe > >(
+WINEDEBUG=-all wine ./bin/BioFacePoc.exe > >(
   sed -u \
   -e '/^Unknown heap type: #LWWg\r\{0,1\}$/d' \
   -e '/^Unknown heap type: #eqpyt\r\{0,1\}$/d' \
