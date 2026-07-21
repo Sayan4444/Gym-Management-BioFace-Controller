@@ -220,26 +220,12 @@ namespace BioFacePoc
         static string DeviceInfoJson()
         {
             return "{\"device_name\":" + JsonString(MantraBT_DeviceInfo.DeviceName) +
-                   ",\"serial_number\":" + JsonString(MantraBT_DeviceInfo.SerialNumber) +
-                   ",\"firmware_version\":" + JsonString(MantraBT_DeviceInfo.FirmwareVersion) +
-                   ",\"platform\":" + JsonString(MantraBT_DeviceInfo.PlatForm) +
-                   ",\"manufacturer\":" + JsonString(MantraBT_DeviceInfo.Manufacturer) +
-                   ",\"manufacture_time\":" + JsonString(MantraBT_DeviceInfo.ManufactureTime) +
-                   ",\"mac\":" + JsonString(MantraBT_DeviceInfo.Mac) +
-                   ",\"fp_algorithm\":" + JsonString(MantraBT_DeviceInfo.FPAlg) +
-                   ",\"face_algorithm\":" + JsonString(MantraBT_DeviceInfo.FaceAlg) + "}";
+                   ",\"serial_number\":" + JsonString(MantraBT_DeviceInfo.SerialNumber) + "}";
         }
 
         static string CapacityInfoJson()
         {
-            return "{\"admin_count\":" + MantraBT_CapacityInfo.AdminCnt +
-                   ",\"user_count\":" + MantraBT_CapacityInfo.UserCount +
-                   ",\"fingerprint_count\":" + MantraBT_CapacityInfo.FpCnt +
-                   ",\"attendance_log_count\":" + MantraBT_CapacityInfo.recordCnt +
-                   ",\"password_count\":" + MantraBT_CapacityInfo.PwdCnt +
-                   ",\"card_count\":" + MantraBT_CapacityInfo.CardCnt +
-                   ",\"operation_log_count\":" + MantraBT_CapacityInfo.OpLogCnt +
-                   ",\"face_count\":" + MantraBT_CapacityInfo.FaceCnt + "}";
+            return "{\"user_count\":" + MantraBT_CapacityInfo.UserCount + "}";
         }
 
         static string SnapshotUsersJson(List<DemographicsList> users, List<BiometricsList> biometrics)
@@ -258,7 +244,6 @@ namespace BioFacePoc
                 int biometricCount = biometricCounts.ContainsKey(user.UserId ?? "") ? biometricCounts[user.UserId ?? ""] : 0;
                 items.Add("{\"user_id\":" + JsonString(user.UserId) +
                           ",\"name\":" + JsonString(user.UserName) +
-                          ",\"privilege\":" + user.Privilege +
                           ",\"enabled\":" + Bool(user.IsEnabled) +
                           ",\"has_password\":" + Bool(!string.IsNullOrEmpty(user.pwd)) +
                           ",\"has_card\":" + Bool(!string.IsNullOrEmpty(user.Card)) +

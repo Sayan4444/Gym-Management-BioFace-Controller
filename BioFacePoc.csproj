@@ -30,6 +30,7 @@
     <Compile Include="AttendanceListener.cs" />
     <Compile Include="Commands.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="RabbitQueueNames.cs" />
     <Compile Include="RabbitMqCommandConsumer.cs" />
     <Compile Include="RabbitMqConnection.cs" />
   </ItemGroup>

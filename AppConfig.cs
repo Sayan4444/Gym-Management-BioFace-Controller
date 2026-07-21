@@ -20,9 +20,9 @@ namespace BioFacePoc
         public static readonly string AttendanceIP = GetRequired("ATTENDANCE_IP");
         public static readonly string AttendancePort = GetRequired("ATTENDANCE_PORT");
         public static readonly string RabbitConnectionString = GetRequired("RABBITMQ_CONNECTION_STRING");
-        public static readonly string RabbitAttendanceQueue = GetStringOrDefault("RABBITMQ_ATTENDANCE_QUEUE", "bioface.attendance");
-        public static readonly string RabbitCommandQueue = GetStringOrDefault("RABBITMQ_COMMAND_QUEUE", "bioface.commands");
-        public static readonly string RabbitCommandResultQueue = GetStringOrDefault("RABBITMQ_COMMAND_RESULT_QUEUE", "bioface.command-results");
+        public static readonly string RabbitAttendanceQueue = GetStringOrDefault("RABBITMQ_ATTENDANCE_QUEUE", RabbitQueueNames.Attendance);
+        public static readonly string RabbitCommandQueue = GetStringOrDefault("RABBITMQ_COMMAND_QUEUE", RabbitQueueNames.Commands);
+        public static readonly string RabbitCommandResultQueue = GetStringOrDefault("RABBITMQ_COMMAND_RESULT_QUEUE", RabbitQueueNames.CommandResults);
         public static readonly int RabbitMaxRetries = GetIntOrDefault("RABBITMQ_MAX_RETRIES", 3);
 
         static Dictionary<string, string> LoadEnvFile()

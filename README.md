@@ -57,10 +57,14 @@ Settings in `.env`:
 - SDK device type: `2`
 - Device routing key: `BIOMETRIC_DEVICE_KEY=gym-<gym-id>-primary` (required for production multi-gym deployments; empty is supported only for an existing single-device development bridge)
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F`
-- Command queue: `RABBITMQ_COMMAND_QUEUE=bioface.commands`
 - RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
-- Attendance event queue: `RABBITMQ_ATTENDANCE_QUEUE=bioface.attendance`
-- Confirmed command result queue: `RABBITMQ_COMMAND_RESULT_QUEUE=bioface.command-results`
+
+The queue names are code defaults in `RabbitQueueNames.cs`: `bioface.commands`,
+`bioface.attendance`, and `bioface.command-results`. The optional
+`RABBITMQ_COMMAND_QUEUE`, `RABBITMQ_ATTENDANCE_QUEUE`, and
+`RABBITMQ_COMMAND_RESULT_QUEUE` variables are only needed for a deployment with
+non-standard queue names. Any overrides must be set identically on BioFace and
+the backend.
 
 ## Attendance Event Message
 
