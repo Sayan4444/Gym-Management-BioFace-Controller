@@ -147,7 +147,37 @@ namespace BioFacePoc
             }
             catch (Exception ex)
             {
-                commandResult = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
+                if (command != null && string.Equals(command.Command, "get_device_snapshot", StringComparison.OrdinalIgnoreCase))
+                {
+                    commandResult = "{\"ok\":false,\"command\":\"get_device_snapshot\"" +
+                                    ",\"requestId\":" + JsonString(command.RequestId) +
+                                    ",\"deviceKey\":" + JsonString(command.DeviceKey) +
+                                    ",\"error\":\"snapshot_exception\"" +
+                                    ",\"sdk_code\":-1" +
+                                    ",\"sdk_message\":" + JsonString(ex.Message) + "}";
+                }
+                else
+                {
+                    commandResult = "{\"ok\":false,\"error\":" + JsonString(ex.Message) + "}";
+                }
+            }
+
+            if (string.Equals(command.Command, "get_device_snapshot", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    PublishSnapshotResult(publishChannel, command, commandResult);
+                    LogResult("RabbitMQ snapshot result published:", commandResult);
+                }
+                catch (Exception publishException)
+                {
+                    // A dashboard refresh is deliberately read once. Requeuing
+                    // after the SDK calls would hit the physical terminal a
+                    // second time; the backend will time the request out instead.
+                    Console.WriteLine("RabbitMQ snapshot result could not be published: " + publishException.Message);
+                }
+                consumerChannel.BasicAck(args.DeliveryTag, false);
+                return;
             }
 
             if (CommandSucceeded(commandResult))
@@ -160,6 +190,16 @@ namespace BioFacePoc
             {
                 RetryOrDeadLetter(consumerChannel, publishChannel, args, commandResult);
             }
+        }
+
+        void PublishSnapshotResult(IModel channel, DeviceCommand command, string result)
+        {
+            IBasicProperties properties = channel.CreateBasicProperties();
+            properties.Persistent = true;
+            properties.ContentType = "application/json";
+            properties.MessageId = "device_snapshot:" + command.RequestId;
+            properties.CorrelationId = command.RequestId;
+            PublishConfirmed(channel, rabbit.CommandResultQueue, properties, Encoding.UTF8.GetBytes(result));
         }
 
         void RetryOrDeadLetter(IModel consumerChannel, IModel publishChannel, BasicDeliverEventArgs args, string result)

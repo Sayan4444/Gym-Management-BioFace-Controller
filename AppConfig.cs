@@ -13,6 +13,9 @@ namespace BioFacePoc
         public static readonly int DevicePort = GetInt("DEVICE_PORT");
         public static readonly int DevicePassword = GetInt("DEVICE_PASSWORD");
         public static readonly int DeviceType = GetInt("DEVICE_TYPE");
+        // Empty keeps existing single-device development installs compatible.
+        // Production bridges should set the gym-specific key shown by the backend.
+        public static readonly string DeviceKey = GetStringOrDefault("BIOMETRIC_DEVICE_KEY", "");
 
         public static readonly string AttendanceIP = GetRequired("ATTENDANCE_IP");
         public static readonly string AttendancePort = GetRequired("ATTENDANCE_PORT");

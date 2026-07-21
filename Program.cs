@@ -37,7 +37,8 @@ namespace BioFacePoc
                     AppConfig.DeviceIP,
                     AppConfig.DevicePort,
                     AppConfig.DevicePassword,
-                    AppConfig.DeviceType
+                    AppConfig.DeviceType,
+                    AppConfig.DeviceKey
                 );
                 RabbitMqCommandConsumer rabbitConsumer = new RabbitMqCommandConsumer(
                     commands,
@@ -53,6 +54,7 @@ namespace BioFacePoc
                 Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
                 Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
                 Console.WriteLine("RabbitMQ command result queue: " + rabbitConsumer.ResultQueue);
+                Console.WriteLine("Biometric device key: " + (string.IsNullOrEmpty(AppConfig.DeviceKey) ? "unscoped (development)" : AppConfig.DeviceKey));
                 Console.WriteLine("RabbitMQ attendance queue: " + attendancePublisher.Queue + " (shared connection)");
                 Console.WriteLine("Press Ctrl+C to stop.");
 

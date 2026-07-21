@@ -55,6 +55,7 @@ Settings in `.env`:
 - Device IP: `172.26.125.68`
 - Device port: `5005`
 - SDK device type: `2`
+- Device routing key: `BIOMETRIC_DEVICE_KEY=gym-<gym-id>-primary` (required for production multi-gym deployments; empty is supported only for an existing single-device development bridge)
 - RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F`
 - Command queue: `RABBITMQ_COMMAND_QUEUE=bioface.commands`
 - RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
@@ -110,6 +111,12 @@ Supported commands:
 - `create_user`
 - `update_user`
 - `delete_user`
+- `get_device_snapshot` (read-only; device metadata, capacity, clock, reduced user records, and attendance logs)
+
+The dashboard snapshot command performs five SDK reads (metadata, capacity,
+clock, stored users, and attendance logs) and is never
+automatically retried by the bridge. It does not publish passwords, card
+numbers, or biometric template bytes.
 
 Device user IDs must be integers from `1` through `5000`. User names are
 limited to 24 characters and are truncated by both the backend and bridge

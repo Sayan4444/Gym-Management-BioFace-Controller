@@ -18,14 +18,16 @@ namespace BioFacePoc
         readonly int devicePort;
         readonly int devicePassword;
         readonly int deviceType;
+        readonly string deviceKey;
 
-        public Commands(int deviceId, string deviceIp, int devicePort, int devicePassword, int deviceType)
+        public Commands(int deviceId, string deviceIp, int devicePort, int devicePassword, int deviceType, string deviceKey)
         {
             this.deviceId = deviceId;
             this.deviceIp = deviceIp;
             this.devicePort = devicePort;
             this.devicePassword = devicePassword;
             this.deviceType = deviceType;
+            this.deviceKey = (deviceKey ?? "").Trim();
         }
 
         private static readonly object sdkLock = new object();
@@ -40,7 +42,20 @@ namespace BioFacePoc
 
             string normalized = command.Command.Trim().ToLowerInvariant();
             string normalizedUserId;
-            if (normalized == "get_user" && string.IsNullOrWhiteSpace(command.UserId))
+            if (normalized == "get_device_snapshot")
+            {
+                normalizedUserId = "";
+                if (string.IsNullOrWhiteSpace(command.RequestId))
+                {
+                    return SnapshotFailure(command, "missing_request_id", -1, "Snapshot requestId is required");
+                }
+                if (string.IsNullOrWhiteSpace(command.DeviceKey) ||
+                    (!string.IsNullOrEmpty(deviceKey) && !string.Equals(command.DeviceKey.Trim(), deviceKey, StringComparison.Ordinal)))
+                {
+                    return SnapshotFailure(command, "device_key_mismatch", -1, "Snapshot was routed to a different biometric device");
+                }
+            }
+            else if (normalized == "get_user" && string.IsNullOrWhiteSpace(command.UserId))
             {
                 normalizedUserId = "";
             }
@@ -69,6 +84,10 @@ namespace BioFacePoc
                     int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
                     if (connectCode != 0)
                     {
+                        if (normalized == "get_device_snapshot")
+                        {
+                            return SnapshotFailure(command, "device_connect_failed", connectCode, FormatCode(connectCode));
+                        }
                         return "{\"ok\":false,\"command\":" + JsonString(command.Command) +
                                ",\"sdk_code\":" + connectCode +
                                ",\"sdk_message\":" + JsonString(FormatCode(connectCode)) + "}";
@@ -78,6 +97,11 @@ namespace BioFacePoc
 
                 try
                 {
+                    if (normalized == "get_device_snapshot")
+                    {
+                        return GetDeviceSnapshot(command);
+                    }
+
                     if (normalized == "get_user")
                     {
                         List<DemographicsList> users = GetUser(command.UserId);
@@ -145,6 +169,185 @@ namespace BioFacePoc
                     // Removed the 1000ms Thread.Sleep here since it might cause issues and isn't needed with a lock.
                 }
             }
+        }
+
+        string GetDeviceSnapshot(DeviceCommand command)
+        {
+            int code = MantraBioTime.DeviceInfo(deviceType);
+            if (code != 0) return SnapshotFailure(command, "device_info_failed", code, FormatCode(code));
+
+            code = MantraBioTime.CapacityInfo(deviceType);
+            if (code != 0) return SnapshotFailure(command, "capacity_info_failed", code, FormatCode(code));
+
+            string deviceTime = "";
+            code = MantraBioTime.GetDeviceTime(deviceType, ref deviceTime);
+            if (code != 0) return SnapshotFailure(command, "device_time_failed", code, FormatCode(code));
+
+            List<DemographicsList> users = new List<DemographicsList>();
+            List<BiometricsList> biometrics = new List<BiometricsList>();
+            code = MantraBioTime.GetAllUserEnrollData(deviceType, ref users, ref biometrics);
+            if (code != 0) return SnapshotFailure(command, "device_users_failed", code, FormatCode(code));
+
+            DataTable logs = new DataTable();
+            code = MantraBioTime.ReadAllLogData(deviceType, ref logs);
+            if (code != 0) return SnapshotFailure(command, "device_logs_failed", code, FormatCode(code));
+
+            return "{\"ok\":true" +
+                   ",\"command\":\"get_device_snapshot\"" +
+                   ",\"requestId\":" + JsonString(command.RequestId) +
+                   ",\"deviceKey\":" + JsonString(command == null ? null : command.DeviceKey) +
+                   ",\"captured_at\":" + JsonString(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)) +
+                   ",\"device_time\":" + JsonString(deviceTime) +
+                   ",\"device\":" + DeviceInfoJson() +
+                   ",\"capacity\":" + CapacityInfoJson() +
+                   ",\"users\":" + SnapshotUsersJson(users, biometrics) +
+                   ",\"logs\":" + SnapshotLogsJson(logs) +
+                   ",\"sdk_code\":0" +
+                   ",\"sdk_message\":" + JsonString(FormatCode(0)) + "}";
+        }
+
+        string SnapshotFailure(DeviceCommand command, string error, int code, string message)
+        {
+            return "{\"ok\":false" +
+                   ",\"command\":\"get_device_snapshot\"" +
+                   ",\"requestId\":" + JsonString(command == null ? null : command.RequestId) +
+                   ",\"deviceKey\":" + JsonString(command == null ? null : command.DeviceKey) +
+                   ",\"error\":" + JsonString(error) +
+                   ",\"sdk_code\":" + code +
+                   ",\"sdk_message\":" + JsonString(message) + "}";
+        }
+
+        static string DeviceInfoJson()
+        {
+            return "{\"device_name\":" + JsonString(MantraBT_DeviceInfo.DeviceName) +
+                   ",\"serial_number\":" + JsonString(MantraBT_DeviceInfo.SerialNumber) +
+                   ",\"firmware_version\":" + JsonString(MantraBT_DeviceInfo.FirmwareVersion) +
+                   ",\"platform\":" + JsonString(MantraBT_DeviceInfo.PlatForm) +
+                   ",\"manufacturer\":" + JsonString(MantraBT_DeviceInfo.Manufacturer) +
+                   ",\"manufacture_time\":" + JsonString(MantraBT_DeviceInfo.ManufactureTime) +
+                   ",\"mac\":" + JsonString(MantraBT_DeviceInfo.Mac) +
+                   ",\"fp_algorithm\":" + JsonString(MantraBT_DeviceInfo.FPAlg) +
+                   ",\"face_algorithm\":" + JsonString(MantraBT_DeviceInfo.FaceAlg) + "}";
+        }
+
+        static string CapacityInfoJson()
+        {
+            return "{\"admin_count\":" + MantraBT_CapacityInfo.AdminCnt +
+                   ",\"user_count\":" + MantraBT_CapacityInfo.UserCount +
+                   ",\"fingerprint_count\":" + MantraBT_CapacityInfo.FpCnt +
+                   ",\"attendance_log_count\":" + MantraBT_CapacityInfo.recordCnt +
+                   ",\"password_count\":" + MantraBT_CapacityInfo.PwdCnt +
+                   ",\"card_count\":" + MantraBT_CapacityInfo.CardCnt +
+                   ",\"operation_log_count\":" + MantraBT_CapacityInfo.OpLogCnt +
+                   ",\"face_count\":" + MantraBT_CapacityInfo.FaceCnt + "}";
+        }
+
+        static string SnapshotUsersJson(List<DemographicsList> users, List<BiometricsList> biometrics)
+        {
+            Dictionary<string, int> biometricCounts = new Dictionary<string, int>();
+            foreach (BiometricsList biometric in biometrics)
+            {
+                string userId = biometric.UserId ?? "";
+                if (!biometricCounts.ContainsKey(userId)) biometricCounts[userId] = 0;
+                biometricCounts[userId]++;
+            }
+
+            List<string> items = new List<string>();
+            foreach (DemographicsList user in users)
+            {
+                int biometricCount = biometricCounts.ContainsKey(user.UserId ?? "") ? biometricCounts[user.UserId ?? ""] : 0;
+                items.Add("{\"user_id\":" + JsonString(user.UserId) +
+                          ",\"name\":" + JsonString(user.UserName) +
+                          ",\"privilege\":" + user.Privilege +
+                          ",\"enabled\":" + Bool(user.IsEnabled) +
+                          ",\"has_password\":" + Bool(!string.IsNullOrEmpty(user.pwd)) +
+                          ",\"has_card\":" + Bool(!string.IsNullOrEmpty(user.Card)) +
+                          ",\"biometric_count\":" + biometricCount + "}");
+            }
+            return "[" + string.Join(",", items.ToArray()) + "]";
+        }
+
+        static string SnapshotLogsJson(DataTable logs)
+        {
+            List<string> items = new List<string>();
+            foreach (DataRow row in logs.Rows)
+            {
+                items.Add("{\"machine_no\":" + JsonString(RowStringAny(row, "MachineNo", "MachineNumber", "DeviceId")) +
+                          ",\"device_type\":" + RowIntAny(row, "DeviceType") +
+                          ",\"user_id\":" + JsonString(RowStringAny(row, "UserId", "UserID", "EnrollNumber", "EnrollNo")) +
+                          ",\"verify_type\":" + JsonString(RowStringAny(row, "VerifyType", "VerifyStyle", "Status")) +
+                          ",\"verify_mode\":" + JsonString(RowStringAny(row, "VerifyMode", "AttState", "PunchState")) +
+                          ",\"device_time\":" + JsonString(RowDateTimeString(row, "VDateTime", "AttTime", "AttendanceTime", "DateTime")) + "}");
+            }
+            return "[" + string.Join(",", items.ToArray()) + "]";
+        }
+
+        static string RowStringAny(DataRow row, params string[] aliases)
+        {
+            DataColumn column = FindColumn(row, aliases);
+            if (column == null || Convert.IsDBNull(row[column])) return "";
+            DateTime dateTime;
+            if (row[column] is DateTime)
+            {
+                dateTime = (DateTime)row[column];
+                return dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            }
+            return Convert.ToString(row[column], CultureInfo.InvariantCulture) ?? "";
+        }
+
+        static string RowDateTimeString(DataRow row, params string[] aliases)
+        {
+            string value = RowStringAny(row, aliases).Trim();
+            if (string.IsNullOrEmpty(value)) return "";
+            DateTime parsed;
+            if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out parsed) ||
+                DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
+            {
+                return parsed.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            }
+            double oaDate;
+            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out oaDate))
+            {
+                try { return DateTime.FromOADate(oaDate).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture); }
+                catch (ArgumentException) { }
+            }
+            return value;
+        }
+
+        static int RowIntAny(DataRow row, params string[] aliases)
+        {
+            int parsed;
+            return int.TryParse(RowStringAny(row, aliases), out parsed) ? parsed : 0;
+        }
+
+        static DataColumn FindColumn(DataRow row, params string[] aliases)
+        {
+            if (row == null || row.Table == null || aliases == null) return null;
+            foreach (string alias in aliases)
+            {
+                if (row.Table.Columns.Contains(alias)) return row.Table.Columns[alias];
+            }
+            foreach (DataColumn column in row.Table.Columns)
+            {
+                string normalizedColumn = NormalizeColumnName(column.ColumnName);
+                foreach (string alias in aliases)
+                {
+                    if (normalizedColumn == NormalizeColumnName(alias)) return column;
+                }
+            }
+            return null;
+        }
+
+        static string NormalizeColumnName(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            char[] buffer = new char[value.Length];
+            int length = 0;
+            foreach (char character in value)
+            {
+                if (char.IsLetterOrDigit(character)) buffer[length++] = char.ToLowerInvariant(character);
+            }
+            return new string(buffer, 0, length);
         }
 
         List<DemographicsList> GetUser(string userId)
@@ -356,6 +559,12 @@ namespace BioFacePoc
     {
         [DataMember(Name = "command")]
         public string Command;
+
+        [DataMember(Name = "requestId", EmitDefaultValue = false)]
+        public string RequestId;
+
+        [DataMember(Name = "deviceKey", EmitDefaultValue = false)]
+        public string DeviceKey;
 
         [DataMember(Name = "applicationUserId", EmitDefaultValue = false)]
         public string ApplicationUserId;
