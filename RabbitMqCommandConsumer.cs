@@ -86,7 +86,6 @@ namespace BioFacePoc
                         };
 
                         channel.BasicConsume(rabbit.CommandQueue, false, consumer);
-                        Console.WriteLine("RabbitMQ consumer connected.");
 
                         while (rabbit.IsOpen && channel.IsOpen && publishChannel.IsOpen && !stopSignal.WaitOne(0))
                         {

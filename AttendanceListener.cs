@@ -37,9 +37,10 @@ namespace BioFacePoc
             }
 
             started = MantraBioTimePush.ListenerToDevice(deviceType, ipAddress, port);
-            Console.WriteLine(started
-                ? "Attendance listener started on " + Endpoint
-                : "Attendance listener failed to start on " + Endpoint);
+            if (!started)
+            {
+                throw new InvalidOperationException("Attendance listener failed to start on " + Endpoint);
+            }
         }
 
         public void Stop()

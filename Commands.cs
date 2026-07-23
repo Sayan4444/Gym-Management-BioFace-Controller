@@ -33,6 +33,31 @@ namespace BioFacePoc
         private static readonly object sdkLock = new object();
         private bool isConnected = false;
 
+        public bool TryConnect(out string error)
+        {
+            lock (sdkLock)
+            {
+                try
+                {
+                    int connectCode = EnsureConnected();
+                    if (connectCode == 0)
+                    {
+                        error = null;
+                        return true;
+                    }
+
+                    error = FormatCode(connectCode);
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    isConnected = false;
+                    error = ex.Message;
+                    return false;
+                }
+            }
+        }
+
         public string Execute(DeviceCommand command)
         {
             if (command == null || string.IsNullOrEmpty(command.Command))
@@ -81,7 +106,7 @@ namespace BioFacePoc
             {
                 if (!isConnected)
                 {
-                    int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
+                    int connectCode = EnsureConnected();
                     if (connectCode != 0)
                     {
                         if (normalized == "get_device_snapshot")
@@ -92,7 +117,6 @@ namespace BioFacePoc
                                ",\"sdk_code\":" + connectCode +
                                ",\"sdk_message\":" + JsonString(FormatCode(connectCode)) + "}";
                     }
-                    isConnected = true;
                 }
 
                 try
@@ -169,6 +193,18 @@ namespace BioFacePoc
                     // Removed the 1000ms Thread.Sleep here since it might cause issues and isn't needed with a lock.
                 }
             }
+        }
+
+        int EnsureConnected()
+        {
+            if (isConnected) return 0;
+
+            int connectCode = MantraBioTime.ConnectTCP(deviceId, deviceIp, devicePort, devicePassword, deviceType);
+            if (connectCode == 0)
+            {
+                isConnected = true;
+            }
+            return connectCode;
         }
 
         string GetDeviceSnapshot(DeviceCommand command)

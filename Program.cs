@@ -50,13 +50,16 @@ namespace BioFacePoc
                 attendanceListener.Start();
                 rabbitConsumer.Start();
 
-                Console.WriteLine("BioFace service is ready.");
-                Console.WriteLine("Attendance listener: " + attendanceListener.Endpoint);
-                Console.WriteLine("RabbitMQ queue: " + rabbitConsumer.Queue + " on " + rabbitConsumer.Endpoint);
-                Console.WriteLine("RabbitMQ command result queue: " + rabbitConsumer.ResultQueue);
-                Console.WriteLine("Biometric device key: " + (string.IsNullOrEmpty(AppConfig.DeviceKey) ? "unscoped (development)" : AppConfig.DeviceKey));
-                Console.WriteLine("RabbitMQ attendance queue: " + attendancePublisher.Queue + " (shared connection)");
-                Console.WriteLine("Press Ctrl+C to stop.");
+                string deviceConnectionError;
+                if (commands.TryConnect(out deviceConnectionError))
+                {
+                    Console.WriteLine("BioFace device is connected.");
+                }
+                else
+                {
+                    Console.Error.WriteLine("BioFace device is not connected: " + deviceConnectionError);
+                }
+                Console.WriteLine("Service Started Successfully");
 
                 StopSignal.WaitOne();
                 return 0;
