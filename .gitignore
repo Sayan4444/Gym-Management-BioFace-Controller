@@ -1,6 +1,9 @@
-bin
-.vscode
-obj
-packages
-MantraBioTimeSDK
+[Bb]in/
+[Oo]bj/
+.vscode/
+.tools/
+packages/
 .env
+.bioface.lock
+.bioface.run.lock/
+MantraBioTimeSDK/Sample

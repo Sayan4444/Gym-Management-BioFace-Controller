@@ -1,153 +1,77 @@
-# BioFace C# POC
+# BioFace installation
 
-This POC is a simple C# service-style console app for BioFace CRUD, attendance push listening, and RabbitMQ command consumption.
+BioFace uses one script for dependency installation, NuGet restore, build, and
+startup on Linux, macOS, and Windows.
 
-The Mantra SDK DLL is a .NET assembly, so this app references `MantraBioTimeDLL.dll` directly.
+## Before running
 
-## Build
+- The BioFace terminal and RabbitMQ broker must be reachable from this computer.
+- `MantraBioTimeSDK/Library/x64` must exist in the repository.
+- On Windows, install
+  [Git for Windows](https://git-scm.com/download/win) and use **Git Bash**.
+- On macOS, install [Homebrew](https://brew.sh/). The script uses Homebrew when
+  Mono or Wine is missing.
 
-From `GoPoc`:
+## Install and run
+
+From the repository:
 
 ```bash
-chmod +x scripts/build.sh
-./scripts/build.sh
+chmod +x scripts/run.sh
+./scripts/run.sh
 ```
 
-The script creates:
+The script automatically:
 
-- `bin/BioFacePoc.exe`
-- all SDK DLL dependencies copied beside it
+1. detects Linux, macOS, or Windows;
+2. installs missing Mono, Wine, and download helpers;
+3. downloads NuGet and generates `packages/` when dependencies are missing;
+4. builds the 64-bit `bin/BioFacePoc.exe`;
+5. creates `.env` on a new installation;
+6. starts BioFace directly on Windows or through Wine on Linux and macOS.
 
-## Usage
+On the first run, the script creates `.env` and stops after building. Edit the
+new file:
 
-On this Linux development machine, run it through the launcher:
+```dotenv
+DEVICE_ID=1
+DEVICE_IP=192.168.1.100
+DEVICE_PORT=5005
+DEVICE_PASSWORD=0
+DEVICE_TYPE=2
+BIOMETRIC_DEVICE_KEY=gym-1-primary
+
+ATTENDANCE_IP=localhost
+ATTENDANCE_PORT=8000
+
+RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F
+RABBITMQ_MAX_RETRIES=3
+```
+
+Then run the same command again:
 
 ```bash
 ./scripts/run.sh
 ```
 
-The app starts:
+Do not commit `.env`.
 
-- Attendance SDK listener on `localhost:8000`
-- RabbitMQ consumer for queue `bioface.commands`
-- RabbitMQ publisher for queue `bioface.attendance`
-- RabbitMQ publisher for confirmed device results on `bioface.command-results`
+## Supported package managers
 
-The command consumer and attendance publisher share one RabbitMQ TCP
-connection and use separate AMQP channels.
+Automatic helper installation supports:
 
-Command retries and dead-letter messages use a dedicated publisher-confirm
-channel. The original command is acknowledged only after RabbitMQ confirms
-the replacement message.
+- Ubuntu/Debian: `apt-get`
+- Fedora/RHEL: `dnf`
+- Arch Linux: `pacman`
+- openSUSE: `zypper`
+- macOS: Homebrew
+- Windows: `winget` from Git Bash
 
-Start the service:
+Administrator approval may be requested when system packages are missing.
 
-```bash
-./scripts/run.sh
-```
+## macOS note
 
-The BioFace device must be configured to push attendance to `localhost:8000`.
-
-Settings in `.env`:
-
-- Server/listener IP: `localhost`
-- Server/listener port: `8000`
-- Device IP: `172.26.125.68`
-- Device port: `5005`
-- SDK device type: `2`
-- Device routing key: `BIOMETRIC_DEVICE_KEY=gym-<gym-id>-primary` (required for production multi-gym deployments; empty is supported only for an existing single-device development bridge)
-- RabbitMQ connection string: `RABBITMQ_CONNECTION_STRING=amqp://guest:guest@localhost:5672/%2F`
-- RabbitMQ max retries before dead-lettering: `RABBITMQ_MAX_RETRIES=3`
-
-The queue names are code defaults in `RabbitQueueNames.cs`: `bioface.commands`,
-`bioface.attendance`, and `bioface.command-results`. The optional
-`RABBITMQ_COMMAND_QUEUE`, `RABBITMQ_ATTENDANCE_QUEUE`, and
-`RABBITMQ_COMMAND_RESULT_QUEUE` variables are only needed for a deployment with
-non-standard queue names. Any overrides must be set identically on BioFace and
-the backend.
-
-## Attendance Event Message
-
-Device pushes are published as persistent messages. GoPoc waits for a broker
-confirmation before acknowledging the SDK callback.
-
-```json
-{
-  "eventId": "deterministic-sha256-id",
-  "machineNo": "1",
-  "deviceType": 2,
-  "userId": "1001",
-  "verifyType": "face",
-  "verifyMode": "0",
-  "attendanceTime": "2026-07-11 09:30:00",
-  "serialNo": "device-serial"
-}
-```
-
-## RabbitMQ Command Message
-
-Publish JSON to queue `bioface.commands`:
-
-```json
-{
-  "command": "save_user",
-  "userId": "1001",
-  "name": "Test User",
-  "password": "123456",
-  "card": "",
-  "privilege": 0,
-  "enabled": true,
-  "validFrom": "2026-07-16",
-  "validTo": "2026-10-16"
-}
-```
-
-`validFrom` and `validTo` are optional for backwards compatibility, but must
-be supplied together in the SDK's `yyyy-MM-dd` format. When present, the
-bridge saves the demographic record first and then calls
-`SetUserValidDate`, allowing the terminal itself to reject access outside the
-membership period while retaining the user's biometric templates.
-
-Supported commands:
-
-- `get_user`
-- `save_user`
-- `create_user`
-- `update_user`
-- `delete_user`
-- `get_device_snapshot` (read-only; device metadata, capacity, clock, reduced user records, and attendance logs)
-
-The dashboard snapshot command performs five SDK reads (metadata, capacity,
-clock, stored users, and attendance logs) and is never
-automatically retried by the bridge. It does not publish passwords, card
-numbers, or biometric template bytes.
-
-Device user IDs must be integers from `1` through `5000`. User names are
-limited to 24 characters and are truncated by both the backend and bridge
-before they are sent to the device.
-
-Failed commands are retried up to `RABBITMQ_MAX_RETRIES` times. After that, the original message is moved to `bioface.commands.dead`.
-
-For `create_user`, the bridge reads the saved user back from the terminal before
-acknowledging the command. A successful, persistent result is then published to
-`bioface.command-results`; the backend consumes it and stores the confirmed
-device user ID in `users.biometric_id`.
-
-The backend allocates and sends `userId`; the bridge never chooses biometric
-IDs. `applicationUserId` is returned unchanged so the backend can associate the
-confirmed device read-back with the correct application user.
-
-## Windows Deployment
-
-Copy these files together into the same directory:
-
-- `BioFacePoc.exe`
-- all DLLs copied into `bin` by `scripts/build.sh`
-
-Then run:
-
-```powershell
-.\BioFacePoc.exe
-```
-
-No Wine is needed on Windows.
+The script can install Mono and Wine and build the bridge on macOS. The Mantra
+SDK contains Windows-native x64 libraries, so actual device communication on
+macOS—especially Apple Silicon—depends on Wine compatibility and should be
+tested with the physical terminal.

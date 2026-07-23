@@ -34,5 +34,8 @@
     <Compile Include="RabbitMqCommandConsumer.cs" />
     <Compile Include="RabbitMqConnection.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
