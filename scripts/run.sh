@@ -250,6 +250,7 @@ build_bioface() {
   log "Building BioFace..."
   mkdir -p "$BIN"
   cp "$SDK_ROOT"/*.dll "$BIN"/
+  cp -r "$SDK_ROOT"/Database "$BIN"/
   cp "$RABBITMQ_DLL" "$BIN"/
   cp "$EVENTSOURCE_DLL" "$BIN"/
 
@@ -300,12 +301,12 @@ run_bioface() {
   trap 'exit 143' TERM
 
   log "Starting BioFace..."
-  cd "$ROOT"
+  cd "$BIN"
 
   if [[ "$OS_NAME" == "windows" ]]; then
-    "$BIN/BioFacePoc.exe"
+    "./BioFacePoc.exe"
   else
-    WINEDEBUG=-all "$WINE_COMMAND" "$BIN/BioFacePoc.exe"
+    WINEDEBUG=-all "$WINE_COMMAND" "./BioFacePoc.exe"
   fi
 }
 
