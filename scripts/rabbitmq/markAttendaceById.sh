@@ -8,7 +8,9 @@ USER_ID=${1:-"1001"}
 ATTENDANCE_TIME=${2:-$(TZ="${BIOMETRIC_TIMEZONE:-Asia/Kolkata}" date '+%Y-%m-%d %H:%M:%S')}
 
 RABBITMQ_CONTAINER=${RABBITMQ_CONTAINER:-"bioface-rabbitmq"}
-ATTENDANCE_QUEUE=${RABBITMQ_ATTENDANCE_QUEUE:-"bioface.attendance"}
+# Simulated attendance is development-only. Physical scans are published by
+# BioFace to bioface.attendance.prod.
+ATTENDANCE_QUEUE="bioface.attendance.dev"
 MACHINE_NO=${BIOFACE_MACHINE_NO:-"1"}
 DEVICE_TYPE=${BIOFACE_DEVICE_TYPE:-"2"}
 VERIFY_TYPE=${BIOFACE_VERIFY_TYPE:-"face"}

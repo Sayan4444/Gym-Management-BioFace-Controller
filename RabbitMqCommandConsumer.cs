@@ -15,13 +15,20 @@ namespace BioFacePoc
     {
         readonly Commands commands;
         readonly RabbitMqConnection rabbit;
+        readonly HashSet<string> allowedResultQueues;
         readonly int maxRetries;
         readonly ManualResetEvent stopSignal;
 
-        public RabbitMqCommandConsumer(Commands commands, RabbitMqConnection rabbit, int maxRetries, ManualResetEvent stopSignal)
+        public RabbitMqCommandConsumer(
+            Commands commands,
+            RabbitMqConnection rabbit,
+            HashSet<string> allowedResultQueues,
+            int maxRetries,
+            ManualResetEvent stopSignal)
         {
             this.commands = commands;
             this.rabbit = rabbit;
+            this.allowedResultQueues = allowedResultQueues;
             this.maxRetries = maxRetries;
             this.stopSignal = stopSignal;
         }
@@ -65,7 +72,10 @@ namespace BioFacePoc
                     {
                         channel.QueueDeclare(rabbit.CommandQueue, true, false, false, null);
                         channel.QueueDeclare(DeadLetterQueue, true, false, false, null);
-                        publishChannel.QueueDeclare(rabbit.CommandResultQueue, true, false, false, null);
+                        foreach (string resultQueue in allowedResultQueues)
+                        {
+                            publishChannel.QueueDeclare(resultQueue, true, false, false, null);
+                        }
                         channel.BasicQos(0, 1, false);
                         publishChannel.ConfirmSelect();
 
@@ -139,6 +149,19 @@ namespace BioFacePoc
                 return;
             }
 
+            string resultQueue;
+            try
+            {
+                resultQueue = ResolveResultQueue(args.BasicProperties);
+            }
+            catch (Exception ex)
+            {
+                string result = "{\"ok\":false,\"error\":\"invalid_reply_to\",\"message\":" + JsonString(ex.Message) + "}";
+                DeadLetterMessage(consumerChannel, publishChannel, args, result);
+                LogResult("RabbitMQ command with invalid ReplyTo dead-lettered:", result);
+                return;
+            }
+
             string commandResult;
             try
             {
@@ -165,7 +188,7 @@ namespace BioFacePoc
             {
                 try
                 {
-                    PublishSnapshotResult(publishChannel, command, commandResult);
+                    PublishSnapshotResult(publishChannel, command, args.BasicProperties, resultQueue, commandResult);
                     LogResult("RabbitMQ snapshot result published:", commandResult);
                 }
                 catch (Exception publishException)
@@ -181,7 +204,7 @@ namespace BioFacePoc
 
             if (CommandSucceeded(commandResult))
             {
-                PublishEnrollmentResult(publishChannel, command, commandResult);
+                PublishEnrollmentResult(publishChannel, command, args.BasicProperties, resultQueue, commandResult);
                 consumerChannel.BasicAck(args.DeliveryTag, false);
                 LogResult("RabbitMQ command acked:", commandResult);
             }
@@ -191,14 +214,35 @@ namespace BioFacePoc
             }
         }
 
-        void PublishSnapshotResult(IModel channel, DeviceCommand command, string result)
+        string ResolveResultQueue(IBasicProperties properties)
+        {
+            string replyTo = properties == null ? null : properties.ReplyTo;
+            if (string.IsNullOrWhiteSpace(replyTo))
+            {
+                return rabbit.CommandResultQueue;
+            }
+
+            string normalized = replyTo.Trim();
+            if (!allowedResultQueues.Contains(normalized))
+            {
+                throw new InvalidOperationException("ReplyTo queue is not allowed: " + normalized);
+            }
+            return normalized;
+        }
+
+        void PublishSnapshotResult(
+            IModel channel,
+            DeviceCommand command,
+            IBasicProperties requestProperties,
+            string resultQueue,
+            string result)
         {
             IBasicProperties properties = channel.CreateBasicProperties();
             properties.Persistent = true;
             properties.ContentType = "application/json";
             properties.MessageId = "device_snapshot:" + command.RequestId;
-            properties.CorrelationId = command.RequestId;
-            PublishConfirmed(channel, rabbit.CommandResultQueue, properties, Encoding.UTF8.GetBytes(result));
+            properties.CorrelationId = CorrelationIdOrDefault(requestProperties, command.RequestId);
+            PublishConfirmed(channel, resultQueue, properties, Encoding.UTF8.GetBytes(result));
         }
 
         void RetryOrDeadLetter(IModel consumerChannel, IModel publishChannel, BasicDeliverEventArgs args, string result)
@@ -232,7 +276,12 @@ namespace BioFacePoc
             channel.WaitForConfirmsOrDie(TimeSpan.FromSeconds(5));
         }
 
-        void PublishEnrollmentResult(IModel channel, DeviceCommand command, string result)
+        void PublishEnrollmentResult(
+            IModel channel,
+            DeviceCommand command,
+            IBasicProperties requestProperties,
+            string resultQueue,
+            string result)
         {
             if (command == null ||
                 !string.Equals(command.Command, "create_user", StringComparison.OrdinalIgnoreCase) ||
@@ -245,7 +294,21 @@ namespace BioFacePoc
             properties.Persistent = true;
             properties.ContentType = "application/json";
             properties.MessageId = "create_user:" + command.ApplicationUserId;
-            PublishConfirmed(channel, rabbit.CommandResultQueue, properties, Encoding.UTF8.GetBytes(result));
+            string correlationId = CorrelationIdOrDefault(requestProperties, null);
+            if (!string.IsNullOrEmpty(correlationId))
+            {
+                properties.CorrelationId = correlationId;
+            }
+            PublishConfirmed(channel, resultQueue, properties, Encoding.UTF8.GetBytes(result));
+        }
+
+        static string CorrelationIdOrDefault(IBasicProperties properties, string defaultValue)
+        {
+            if (properties != null && !string.IsNullOrWhiteSpace(properties.CorrelationId))
+            {
+                return properties.CorrelationId.Trim();
+            }
+            return defaultValue;
         }
 
         static IBasicProperties CreateRetryProperties(IModel channel, IBasicProperties source, int retryCount)

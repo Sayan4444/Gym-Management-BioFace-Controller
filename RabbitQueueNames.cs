@@ -5,7 +5,10 @@ namespace BioFacePoc
     static class RabbitQueueNames
     {
         public const string Commands = "bioface.commands";
-        public const string Attendance = "bioface.attendance";
+        public const string AttendanceProd = "bioface.attendance.prod";
+        public const string AttendanceDev = "bioface.attendance.dev";
         public const string CommandResults = "bioface.command-results";
+        public const string CommandResultsProd = "bioface.command-results.prod";
+        public const string CommandResultsDev = "bioface.command-results.dev";
     }
 }
