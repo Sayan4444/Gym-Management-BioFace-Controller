@@ -76,6 +76,10 @@ namespace BioFacePoc
             factory.Uri = settings.ConnectionUri;
             factory.AutomaticRecoveryEnabled = true;
             factory.TopologyRecoveryEnabled = true;
+            if (settings.ConnectionUri.Scheme.Equals("amqps", StringComparison.OrdinalIgnoreCase))
+            {
+                factory.Ssl.Version = System.Security.Authentication.SslProtocols.Tls12;
+            }
             connection = factory.CreateConnection();
         }
 

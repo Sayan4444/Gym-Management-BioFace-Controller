@@ -51,17 +51,7 @@ namespace BioFacePoc
                 attendanceListener.Start();
                 rabbitConsumer.Start();
 
-                string deviceConnectionError;
-                if (commands.TryConnect(out deviceConnectionError))
-                {
-                    Console.WriteLine("BioFace device is connected.");
-                }
-                else
-                {
-                    Console.Error.WriteLine("BioFace device is not connected: " + deviceConnectionError);
-                }
                 Console.WriteLine("Service Started Successfully");
-
                 StopSignal.WaitOne();
                 return 0;
             }

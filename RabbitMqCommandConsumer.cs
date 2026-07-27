@@ -57,11 +57,22 @@ namespace BioFacePoc
         {
             Thread thread = new Thread(RabbitConsumerLoop);
             thread.IsBackground = true;
+            thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
         }
 
         void RabbitConsumerLoop()
         {
+            string deviceConnectionError;
+            if (commands.TryConnect(out deviceConnectionError))
+            {
+                Console.WriteLine("BioFace device is connected.");
+            }
+            else
+            {
+                Console.Error.WriteLine("BioFace device is not connected: " + deviceConnectionError);
+            }
+
             while (!stopSignal.WaitOne(0))
             {
                 try
